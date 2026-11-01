@@ -87,7 +87,9 @@ def make_venv(checkout: Path, tag: str, *, reuse: bool = True) -> Path:
         return python
 
     run([sys.executable, "-m", "venv", str(venv)], check=True)
-    run([str(python), "-m", "pip", "install", "--quiet", "--upgrade", "pip"], check=True)
+    # pip is pinned: 26.3 refuses the suite's own autobahn pin, whose metadata
+    # names a git URL under an extra the suite never installs.
+    run([str(python), "-m", "pip", "install", "--quiet", "pip==26.2.2"], check=True)
 
     # Install the suite's own pins. Hand-picked ones once paired pytest-asyncio
     # 0.21 with a suite needing 1.4, and every test errored at setup with
