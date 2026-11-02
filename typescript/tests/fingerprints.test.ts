@@ -425,6 +425,69 @@ describe("fixHardwareConcurrency", () => {
 	});
 });
 
+describe("Linux identities are Ubuntu's Firefox (test_linux_ubuntu_ua.py)", () => {
+	const ident = (platform: string, userAgent: string) => ({
+		navigator: { platform, userAgent },
+	});
+	const plain =
+		"Mozilla/5.0 (X11; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0";
+	const ubuntu =
+		"Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0";
+
+	it("adds the Ubuntu token on both generated paths", () => {
+		for (const config of [
+			fromPreset(ident("Linux x86_64", plain), null, 0),
+			fromFpgen(ident("Linux x86_64", plain)),
+		]) {
+			expect(config["navigator.userAgent"]).toBe(ubuntu);
+			expect(config["navigator.appVersion"]).toBe("5.0 (X11; Ubuntu)");
+		}
+	});
+
+	it("still rewrites the Firefox version", () => {
+		expect(
+			fromPreset(ident("Linux x86_64", plain), "158", 0)["navigator.userAgent"],
+		).toBe(
+			"Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:158.0) Gecko/20100101 Firefox/158.0",
+		);
+	});
+
+	it("keeps an ARM architecture and never tags twice", () => {
+		expect(
+			fromPreset(
+				ident(
+					"Linux aarch64",
+					"Mozilla/5.0 (X11; Linux aarch64; rv:152.0) Gecko/20100101 Firefox/152.0",
+				),
+				null,
+				0,
+			)["navigator.userAgent"],
+		).toBe(
+			"Mozilla/5.0 (X11; Ubuntu; Linux aarch64; rv:152.0) Gecko/20100101 Firefox/152.0",
+		);
+		expect(
+			fromPreset(ident("Linux x86_64", ubuntu), null, 0)["navigator.userAgent"],
+		).toBe(ubuntu);
+	});
+
+	it("leaves Windows and macOS alone", () => {
+		for (const [platform, ua] of [
+			[
+				"Win32",
+				"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:152.0) Gecko/20100101 Firefox/152.0",
+			],
+			[
+				"MacIntel",
+				"Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:152.0) Gecko/20100101 Firefox/152.0",
+			],
+		]) {
+			expect(
+				fromPreset(ident(platform, ua), null, 0)["navigator.userAgent"],
+			).toBe(ua);
+		}
+	});
+});
+
 describe("preset appVersion (test_preset_appversion.py)", () => {
 	const preset = (platform: string, userAgent: string) => ({
 		navigator: { platform, userAgent },
@@ -435,7 +498,7 @@ describe("preset appVersion (test_preset_appversion.py)", () => {
 			[
 				"Linux x86_64",
 				"Mozilla/5.0 (X11; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0",
-				"5.0 (X11)",
+				"5.0 (X11; Ubuntu)",
 			],
 			[
 				"Win32",
@@ -507,7 +570,7 @@ describe("preset appVersion (test_preset_appversion.py)", () => {
 			0,
 		);
 		expect(c["navigator.userAgent"]).toBe(
-			"Mozilla/5.0 (X11; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0",
+			"Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0",
 		);
 	});
 });
@@ -878,10 +941,10 @@ describe("fromFpgen", () => {
 		);
 		expect(config).toEqual({
 			"navigator.userAgent":
-				"Mozilla/5.0 (X11; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0",
+				"Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0",
 			"navigator.platform": "Linux x86_64",
 			"navigator.hardwareConcurrency": 8,
-			"navigator.appVersion": "5.0 (X11)",
+			"navigator.appVersion": "5.0 (X11; Ubuntu)",
 			"screen.width": 1920,
 			"screen.height": 1080,
 			"screen.availLeft": 0,
@@ -1041,7 +1104,7 @@ describe("fromFpgen appVersion", () => {
 			appVersion: "5.0 (Windows)",
 		};
 		expect(fromFpgen(fingerprint, "156")["navigator.appVersion"]).toBe(
-			"5.0 (X11)",
+			"5.0 (X11; Ubuntu)",
 		);
 	});
 });

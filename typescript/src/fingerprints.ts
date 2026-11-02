@@ -1738,6 +1738,28 @@ export function appVersionFromUserAgent(
 	return kept.length ? `5.0 (${kept.join("; ")})` : null;
 }
 
+const LINUX_UA_WITHOUT_DISTRO = /^(Mozilla\/5\.0 \(X11; )(Linux [^;)]+; rv:)/;
+
+/**
+ * Presents a drawn Linux identity as Ubuntu's Firefox: "X11; Ubuntu; Linux x86_64".
+ * Ubuntu's own Firefox (the snap, 158.0.1) sends the distro token; Mozilla's
+ * tarball sends none, and neither does nearly every automated Linux Firefox.
+ * Akamai (marriott.com) answered the token-less UA with a sensor challenge and
+ * then 403 from a residential IP where Ubuntu's Firefox, same version and a
+ * fresh profile, got the page; the request headers differed in nothing else.
+ * Ubuntu's appVersion is "5.0 (X11; Ubuntu)", which setAppVersion derives from
+ * this UA. Only generated identities pass through here: a userAgent the caller
+ * sets is never rewritten.
+ */
+function ubuntuUserAgent(config: Config): void {
+	const ua = config["navigator.userAgent"];
+	if (ua)
+		config["navigator.userAgent"] = ua.replace(
+			LINUX_UA_WITHOUT_DISTRO,
+			"$1Ubuntu; $2",
+		);
+}
+
 /**
  * Sets navigator.appVersion the way Firefox computes it: from the userAgent.
  * Left unset it falls through to the HOST's value; taken from fpgen it is a
@@ -1787,6 +1809,7 @@ export function fromPreset(
 		const oscpu = oscpuFromPlatform(nav.platform);
 		if (oscpu) config["navigator.oscpu"] = oscpu;
 	}
+	ubuntuUserAgent(config);
 	setAppVersion(config);
 	if (Object.hasOwn(nav, "maxTouchPoints"))
 		config["navigator.maxTouchPoints"] = nav.maxTouchPoints;
@@ -2369,6 +2392,7 @@ export function fromFpgen(
 	const camoufoxData: Config = {};
 	castToProperties(camoufoxData, FPGEN_DATA, fingerprint, ffVersion);
 	handleScreenXY(camoufoxData, fingerprint);
+	ubuntuUserAgent(camoufoxData);
 	setAppVersion(camoufoxData);
 	return camoufoxData;
 }
