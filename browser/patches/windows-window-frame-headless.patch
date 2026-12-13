@@ -1,9 +1,9 @@
 diff --git a/widget/ClaimedWindowFrame.h b/widget/ClaimedWindowFrame.h
 new file mode 100644
-index 0000000000..345834ea52
+index 0000000000..b1e810666d
 --- /dev/null
 +++ b/widget/ClaimedWindowFrame.h
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,151 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -122,29 +122,34 @@ index 0000000000..345834ea52
 +                 aDevicePixelsPerUnit));
 +}
 +
-+// A Linux identity claims an Ubuntu GNOME desktop. There Firefox draws its
-+// own titlebar with client-side decorations, and GTK puts the decoration's
-+// shadow around the client area, inside the window rect. Stock Firefox 159 on
-+// Ubuntu's GNOME session (Wayland, Yaru, scale 1), a normal window: outerWidth
-+// 1332 around innerWidth 1280, mozInnerScreenX 26, and 22 CSS px above the
-+// toolbox and 29 below the content (camoufox-parity's headless scenario,
-+// 2026-12-12). A maximized or fullscreen window has no shadow. A window
-+// without a toolbar (a pop-up) was not measured there, so it claims nothing.
++// A Linux identity claims an Ubuntu GNOME desktop, and so does a launch that
++// claims nothing on a Linux host. There GTK decorates the window itself: a
++// shadow inside the window rect, around the client area, and for a window
++// without a toolbar (a pop-up) a titlebar too, where one with a toolbar draws
++// its tabs. Read from the chrome window of stock Firefox 159 on Ubuntu's GNOME
++// session (Wayland, Yaru, scale 1), focused or not (2026-12-13).
 +inline bool ClaimsGnomeFrame() {
-+  return MaskConfig::GetSpoofedOS() == MaskConfig::SpoofedOS::Linux;
++  const MaskConfig::SpoofedOS os = MaskConfig::GetSpoofedOS();
++  return os == MaskConfig::SpoofedOS::Linux ||
++         (os == MaskConfig::SpoofedOS::None &&
++          MaskConfig::HostOS() == MaskConfig::SpoofedOS::Linux);
 +}
 +
 +template <typename Margin>
 +Margin ClaimedGnomeFrame(nsSizeMode aSizeMode, bool aHasToolbar,
 +                         double aDevicePixelsPerUnit) {
-+  if (aSizeMode != nsSizeMode_Normal || !aHasToolbar) {
++  if (aSizeMode == nsSizeMode_Fullscreen) {
 +    return {};
 +  }
 +  const double scale =
 +      MaskConfig::GetDouble("window.devicePixelRatio").value_or(1.0) /
 +      aDevicePixelsPerUnit;
 +  auto px = [&](int32_t aCss) { return int32_t(std::round(aCss * scale)); };
-+  return Margin(px(22), px(26), px(29), px(26));
++  const int32_t titlebar = aHasToolbar ? 0 : 37;
++  if (aSizeMode == nsSizeMode_Maximized) {
++    return Margin(px(titlebar), 0, 0, 0);
++  }
++  return Margin(px(23 + titlebar), px(26), px(29), px(26));
 +}
 +
 +}  // namespace mozilla::widget

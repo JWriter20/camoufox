@@ -58,7 +58,7 @@ be listed there.
 | `voice-spoofing.patch` | `voices`, `voices:speechd`, `voices:blockIfNotDefined` |
 | `webgl-spoofing.patch` | `webGl:*`, `webGl2:*` |
 | `webrtc-ip-spoofing.patch` | `webrtc:ipv4`, `webrtc:ipv6`, `navigator.platform` |
-| `windows-window-frame-headless.patch` | `navigator.platform` (through `GetSpoofedOS()`), `window.devicePixelRatio` (moves the frame `window-frame-claimed-os.patch` computes into `widget/ClaimedWindowFrame.h`, shared by the GTK and headless widgets) |
+| `windows-window-frame-headless.patch` | `navigator.platform` (through `GetSpoofedOS()`), `window.devicePixelRatio` (moves the frame `window-frame-claimed-os.patch` computes into `widget/ClaimedWindowFrame.h`, shared by the GTK and headless widgets; a Linux identity's GNOME frame, headless only) |
 | `windows-lazy-cmaps.patch` | `fonts:windowsCmapLoadMs`, `navigator.platform` (the font group's context's, through `NavigatorManager::GetSpoofedOS()`) |
 | `windows-keyboard.patch` | `input:windowsKeyboard` (launch-wide: the shortcut tables and GTK's key handling are process-level) |
 | `zz-stock-cost-parity.patch` | `navigator.hardwareConcurrency`, `navigator.maxTouchPoints`, `screen.*` (re-orders the getters above so stock's work runs first) |
