@@ -84,10 +84,10 @@ index 0000000000..06de6922f3
 +
 +#endif  // mozilla_dom_WebGLParamsManager_h
 diff --git a/dom/base/moz.build b/dom/base/moz.build
-index 22a5bd52bc..dfb97acfea 100644
+index be3632e606..663c997a08 100644
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -584,6 +584,14 @@ EXPORTS.mozilla.dom += [
+@@ -589,6 +589,14 @@ EXPORTS.mozilla.dom += [
      "SpeechVoicesManager.h",
  ]
  
@@ -103,7 +103,7 @@ index 22a5bd52bc..dfb97acfea 100644
  # CharacterDataBuffer.cpp
  if CONFIG["INTEL_ARCHITECTURE"]:
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
-index 8b5f5a2234..2d9af5c12c 100644
+index 07f9e0d9b9..920399da3c 100644
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
 @@ -27,6 +27,7 @@
@@ -114,7 +114,7 @@ index 8b5f5a2234..2d9af5c12c 100644
  #include "WindowDestroyedEvent.h"
  #include "WindowNamedPropertiesHandler.h"
  #include "js/ComparisonOperators.h"
-@@ -7937,6 +7938,23 @@ void nsGlobalWindowInner::SetSpeechVoices(const nsAString& aVoices,
+@@ -7951,6 +7952,23 @@ void nsGlobalWindowInner::SetSpeechVoices(const nsAString& aVoices,
    RoverfoxStorageManager::RemoveSetter("setSpeechVoices");
  }
  
@@ -139,10 +139,10 @@ index 8b5f5a2234..2d9af5c12c 100644
      bool aGranted) {
    // Invalidate cached StorageAllowed field so that calls to GetLocalStorage
 diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
-index 3ac9010ba3..b83c6d69da 100644
+index 1e341521d8..d658aa6272 100644
 --- a/dom/base/nsGlobalWindowInner.h
 +++ b/dom/base/nsGlobalWindowInner.h
-@@ -723,6 +723,10 @@ class nsGlobalWindowInner final : public mozilla::dom::EventTarget,
+@@ -738,6 +738,10 @@ class nsGlobalWindowInner final : public mozilla::dom::EventTarget,
    // Per-context speech voices
    void SetSpeechVoices(const nsAString& aVoices, mozilla::ErrorResult& aRv);
  
@@ -154,7 +154,7 @@ index 3ac9010ba3..b83c6d69da 100644
    void Alert(nsIPrincipal& aSubjectPrincipal, mozilla::ErrorResult& aError);
    void Alert(const nsAString& aMessage, nsIPrincipal& aSubjectPrincipal,
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
-index 097d202297..7c5f00b1e5 100644
+index 097d202297..2bac9e1a0a 100644
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
 @@ -3,6 +3,12 @@
@@ -292,60 +292,60 @@ index 097d202297..7c5f00b1e5 100644
 +      } else {
 +        cached.kind = SpoofedParamKind::Other;
 +      }
-+    }
-+    // Camoufox: these limits stock does not keep client-side; it asks the
-+    // host with a synchronous Msg_GetNumber on every call. A spoofed answer
-+    // still makes that round trip and discards it, so the page's stopwatch
-+    // reads stock's cost, not a table lookup's (getParameter vs isEnabled:
-+    // stock ~1000x, table answer ~1x).
-+    static constexpr GLenum kStockFetchedLimits[] = {
-+        LOCAL_GL_MAX_COLOR_ATTACHMENTS,
-+        LOCAL_GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS,
-+        LOCAL_GL_MAX_COMBINED_UNIFORM_BLOCKS,
-+        LOCAL_GL_MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS,
-+        LOCAL_GL_MAX_DRAW_BUFFERS,
-+        LOCAL_GL_MAX_ELEMENTS_INDICES,
-+        LOCAL_GL_MAX_ELEMENTS_VERTICES,
-+        LOCAL_GL_MAX_ELEMENT_INDEX,
-+        LOCAL_GL_MAX_FRAGMENT_INPUT_COMPONENTS,
-+        LOCAL_GL_MAX_FRAGMENT_UNIFORM_BLOCKS,
-+        LOCAL_GL_MAX_FRAGMENT_UNIFORM_COMPONENTS,
-+        LOCAL_GL_MAX_FRAGMENT_UNIFORM_VECTORS,
-+        LOCAL_GL_MAX_PROGRAM_TEXEL_OFFSET,
-+        LOCAL_GL_MAX_RENDERBUFFER_SIZE,
-+        LOCAL_GL_MAX_SAMPLES,
-+        LOCAL_GL_MAX_SERVER_WAIT_TIMEOUT,
-+        LOCAL_GL_MAX_TEXTURE_IMAGE_UNITS,
-+        LOCAL_GL_MAX_TEXTURE_LOD_BIAS,
-+        LOCAL_GL_MAX_TEXTURE_MAX_ANISOTROPY,
-+        LOCAL_GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS,
-+        LOCAL_GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS,
-+        LOCAL_GL_MAX_UNIFORM_BLOCK_SIZE,
-+        LOCAL_GL_MAX_VARYING_COMPONENTS,
-+        LOCAL_GL_MAX_VARYING_VECTORS,
-+        LOCAL_GL_MAX_VERTEX_OUTPUT_COMPONENTS,
-+        LOCAL_GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS,
-+        LOCAL_GL_MAX_VERTEX_UNIFORM_BLOCKS,
-+        LOCAL_GL_MAX_VERTEX_UNIFORM_COMPONENTS,
-+        LOCAL_GL_MAX_VERTEX_UNIFORM_VECTORS,
-+        LOCAL_GL_MIN_PROGRAM_TEXEL_OFFSET,
-+        LOCAL_GL_SUBPIXEL_BITS,
-+    };
-+    const auto payStockFetch = [&] {
++      // Camoufox: these limits stock does not keep client-side; it asks the
++      // host with a synchronous Msg_GetNumber on every call. A spoofed answer
++      // still makes that round trip and discards it, so the page's stopwatch
++      // reads stock's cost, not a table lookup's (getParameter vs isEnabled:
++      // stock ~1000x, table answer ~1x).
++      static constexpr GLenum kStockFetchedLimits[] = {
++          LOCAL_GL_MAX_COLOR_ATTACHMENTS,
++          LOCAL_GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS,
++          LOCAL_GL_MAX_COMBINED_UNIFORM_BLOCKS,
++          LOCAL_GL_MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS,
++          LOCAL_GL_MAX_DRAW_BUFFERS,
++          LOCAL_GL_MAX_ELEMENTS_INDICES,
++          LOCAL_GL_MAX_ELEMENTS_VERTICES,
++          LOCAL_GL_MAX_ELEMENT_INDEX,
++          LOCAL_GL_MAX_FRAGMENT_INPUT_COMPONENTS,
++          LOCAL_GL_MAX_FRAGMENT_UNIFORM_BLOCKS,
++          LOCAL_GL_MAX_FRAGMENT_UNIFORM_COMPONENTS,
++          LOCAL_GL_MAX_FRAGMENT_UNIFORM_VECTORS,
++          LOCAL_GL_MAX_PROGRAM_TEXEL_OFFSET,
++          LOCAL_GL_MAX_RENDERBUFFER_SIZE,
++          LOCAL_GL_MAX_SAMPLES,
++          LOCAL_GL_MAX_SERVER_WAIT_TIMEOUT,
++          LOCAL_GL_MAX_TEXTURE_IMAGE_UNITS,
++          LOCAL_GL_MAX_TEXTURE_LOD_BIAS,
++          LOCAL_GL_MAX_TEXTURE_MAX_ANISOTROPY,
++          LOCAL_GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS,
++          LOCAL_GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS,
++          LOCAL_GL_MAX_UNIFORM_BLOCK_SIZE,
++          LOCAL_GL_MAX_VARYING_COMPONENTS,
++          LOCAL_GL_MAX_VARYING_VECTORS,
++          LOCAL_GL_MAX_VERTEX_OUTPUT_COMPONENTS,
++          LOCAL_GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS,
++          LOCAL_GL_MAX_VERTEX_UNIFORM_BLOCKS,
++          LOCAL_GL_MAX_VERTEX_UNIFORM_COMPONENTS,
++          LOCAL_GL_MAX_VERTEX_UNIFORM_VECTORS,
++          LOCAL_GL_MIN_PROGRAM_TEXEL_OFFSET,
++          LOCAL_GL_SUBPIXEL_BITS,
++      };
++      // Looked up once: a limit stock keeps client-side must not pay for this.
 +      for (const GLenum limit : kStockFetchedLimits) {
-+        if (limit == pname) {
-+          (void)GetNumber(pname);
-+          return;
-+        }
++        cached.stockFetches |= limit == pname;
 +      }
-+    };
++    }
 +    switch (cached.kind) {
 +      case SpoofedParamKind::Number:
-+        payStockFetch();
++        if (cached.stockFetches) {
++          (void)GetNumber(pname);
++        }
 +        retval.set(JS::NumberValue(cached.value));
 +        return;
 +      case SpoofedParamKind::Boolean:
-+        payStockFetch();
++        if (cached.stockFetches) {
++          (void)GetNumber(pname);
++        }
 +        retval.set(JS::BooleanValue(cached.value != 0));
 +        return;
 +      case SpoofedParamKind::Other:
@@ -550,10 +550,10 @@ index 097d202297..7c5f00b1e5 100644
      if (!IsSupported(i, callerType)) continue;
  
 diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
-index 6996d25296..006631d0a9 100644
+index 6996d25296..d0ce6c17b8 100644
 --- a/dom/canvas/ClientWebGLContext.h
 +++ b/dom/canvas/ClientWebGLContext.h
-@@ -1089,6 +1089,22 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
+@@ -1089,6 +1089,24 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
    void GetContextAttributes(dom::Nullable<dom::WebGLContextAttributes>& retval);
  
   private:
@@ -570,6 +570,8 @@ index 6996d25296..006631d0a9 100644
 +  struct SpoofedParam {
 +    SpoofedParamKind kind = SpoofedParamKind::Unread;
 +    double value = 0;
++    // Stock asks the host for this one on every call.
++    bool stockFetches = false;
 +  };
 +  mutable std::array<SpoofedParam, 64> mSpoofedParams{};
 +
@@ -592,10 +594,10 @@ index b5809a1fca..8d36d592b2 100644
      "/js/xpconnect/wrappers",
  ]
 diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
-index ab57be9ba9..2e64ce85f6 100644
+index 5963c623e4..b774663774 100644
 --- a/dom/webidl/Window.webidl
 +++ b/dom/webidl/Window.webidl
-@@ -1010,6 +1010,18 @@ partial interface Window {
+@@ -1024,6 +1024,18 @@ partial interface Window {
    undefined setScreenColorDepth(unsigned long depth);
  };
  
