@@ -138,8 +138,8 @@ describe.skipIf(!MODEL.ok)("the host's OS", () => {
 		expect(placeholder(options)).toBe(false);
 	});
 
-	it("a pinned GPU is kept without a probe and covers the canvas", async () => {
-		const probes = onHost(HOST_GPU);
+	it("a pinned GPU that is not the host's is kept and covers the canvas", async () => {
+		onHost(HOST_GPU);
 		const { options, config } = await launch({
 			os: "linux",
 			webgl_config: OTHER_GPU,
@@ -147,11 +147,10 @@ describe.skipIf(!MODEL.ok)("the host's OS", () => {
 
 		expect(gpuOf(config)).toEqual(OTHER_GPU);
 		expect(placeholder(options)).toBe(true);
-		expect(probes).toEqual([]);
 	});
 
 	it("a named GPU in the config covers the canvas", async () => {
-		const probes = onHost(HOST_GPU);
+		onHost(HOST_GPU);
 		const { options, config } = await launch({
 			os: "linux",
 			config: { "webGl:vendor": OTHER_GPU[0], "webGl:renderer": OTHER_GPU[1] },
@@ -159,7 +158,17 @@ describe.skipIf(!MODEL.ok)("the host's OS", () => {
 
 		expect(gpuOf(config)).toEqual(OTHER_GPU);
 		expect(placeholder(options)).toBe(true);
-		expect(probes).toEqual([]);
+	});
+
+	it.each([
+		{ webgl_config: HOST_GPU },
+		{ config: { "webGl:vendor": HOST_GPU[0], "webGl:renderer": HOST_GPU[1] } },
+	])("naming the host's own GPU leaves the canvas uncovered (%j)", async (named) => {
+		onHost(HOST_GPU);
+		const { options, config } = await launch({ os: "linux", ...named });
+
+		expect(gpuOf(config)).toEqual(HOST_GPU);
+		expect(placeholder(options)).toBe(false);
 	});
 
 	it("a pinned GPU stays uncovered on request", async () => {
@@ -260,6 +269,16 @@ describe.skipIf(!MODEL.ok)("WebGPU", () => {
 		});
 
 		expect(webgpu(options)).toEqual([true, true]);
+	});
+
+	it("a pinned GPU that is the host's keeps its adapter", async () => {
+		onHost(WINDOWS_GPU, "win");
+		const { options } = await launch({
+			os: "windows",
+			webgl_config: WINDOWS_GPU,
+		});
+
+		expect(webgpu(options)).toEqual([true, false]);
 	});
 
 	it("caller prefs are kept", async () => {

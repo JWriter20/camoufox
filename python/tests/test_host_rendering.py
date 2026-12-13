@@ -110,23 +110,35 @@ class TestHostOs:
 
         assert not placeholder(options)
 
-    def test_a_pinned_gpu_is_kept_without_a_probe_and_covers_the_canvas(self):
-        with on_host(HOST_GPU) as probes:
+    def test_a_pinned_gpu_that_is_not_the_hosts_is_kept_and_covers_the_canvas(self):
+        with on_host(HOST_GPU):
             options, config = launch(os="linux", webgl_config=OTHER_GPU)
 
         assert (config["webGl:vendor"], config["webGl:renderer"]) == OTHER_GPU
         assert placeholder(options)
-        assert probes == []
 
     def test_a_named_gpu_in_the_config_covers_the_canvas(self):
-        with on_host(HOST_GPU) as probes:
+        with on_host(HOST_GPU):
             options, config = launch(
                 os="linux", config={"webGl:vendor": OTHER_GPU[0], "webGl:renderer": OTHER_GPU[1]}
             )
 
         assert (config["webGl:vendor"], config["webGl:renderer"]) == OTHER_GPU
         assert placeholder(options)
-        assert probes == []
+
+    @pytest.mark.parametrize(
+        "named",
+        [
+            {"webgl_config": HOST_GPU},
+            {"config": {"webGl:vendor": HOST_GPU[0], "webGl:renderer": HOST_GPU[1]}},
+        ],
+    )
+    def test_naming_the_hosts_own_gpu_leaves_the_canvas_uncovered(self, named):
+        with on_host(HOST_GPU):
+            options, config = launch(os="linux", **named)
+
+        assert (config["webGl:vendor"], config["webGl:renderer"]) == HOST_GPU
+        assert not placeholder(options)
 
     def test_a_pinned_gpu_stays_uncovered_on_request(self):
         with on_host(HOST_GPU):
@@ -204,6 +216,14 @@ class TestWebGpu:
             options, _ = launch(os="windows", webgl_config=WINDOWS_SOFTWARE_GPU)
 
         assert webgpu(options) == (True, True)
+
+    def test_a_pinned_gpu_that_is_the_hosts_keeps_its_adapter(self):
+        # A Mac whose config named its own GPU answered requestAdapter() with
+        # null, next to the WebGL of a GPU Firefox gives an adapter on.
+        with on_host(WINDOWS_GPU, "win"):
+            options, _ = launch(os="windows", webgl_config=WINDOWS_GPU)
+
+        assert webgpu(options) == (True, False)
 
     def test_caller_prefs_are_kept(self):
         with on_host(HOST_GPU):

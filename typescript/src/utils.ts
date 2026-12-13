@@ -1858,27 +1858,27 @@ export type HostIdentity = [TargetOS | null, Gpu | null];
  * Whether the canvas is covered, and the host GPU the identity claims.
  *
  * The canvas renders on the host, so the identity claims the host's GPU when it
- * can: on the host's OS, with no GPU named, a GPU or software renderer fpgen has
- * recorded there. With WebGL off no GPU is claimed. Any other identity
- * contradicts the pixels, so the canvas is covered unless the caller chose
- * canvas_noise: false.
+ * can: on the host's OS, a GPU or software renderer fpgen has recorded there,
+ * with no GPU named or that same one named. With WebGL off no GPU is claimed.
+ * Any other identity contradicts the pixels, so the canvas is covered unless the
+ * caller chose canvas_noise: false.
  */
 export async function planRendering(
 	targetOs: string | null,
 	canvasNoise: boolean | null | undefined,
-	namedGpu: boolean,
+	namedGpu: Gpu | null,
 	webglDisabled: boolean,
 	probe: () => Promise<Gpu | null>,
 ): Promise<[boolean, Gpu | null]> {
 	if (canvasNoise) return [true, null];
-	if (targetOs && targetOs === utilsDeps.hostOsKey() && !namedGpu) {
+	if (targetOs && targetOs === utilsDeps.hostOsKey()) {
 		const host = webglDisabled ? null : await probe();
-		if (host === null) return [false, null];
-		const recorded = await utilsDeps.firefoxGpus(targetOs);
+		if (host === null && namedGpu === null) return [false, null];
+		const isHost = ([vendor, renderer]: Gpu) =>
+			vendor === host?.[0] && renderer === host?.[1];
 		if (
-			recorded.some(
-				([vendor, renderer]) => vendor === host[0] && renderer === host[1],
-			)
+			(namedGpu === null || isHost(namedGpu)) &&
+			(await utilsDeps.firefoxGpus(targetOs)).some(isHost)
 		) {
 			return [false, host];
 		}
@@ -1911,7 +1911,7 @@ export async function hostIdentity(
 	const [covered, gpu] = await planRendering(
 		hostOs,
 		undefined,
-		false,
+		null,
 		Boolean(prefs["webgl.disabled"]),
 		() =>
 			utilsDeps.hostGpu(
@@ -3350,11 +3350,15 @@ async function buildLaunchOptions(
 		coherence.dropIncoherentSourceValues(config, targetOs, callerKeys),
 	);
 
+	const namedGpu = webgl_config?.length
+		? webgl_config
+		: [config["webGl:vendor"], config["webGl:renderer"]];
 	const [coverCanvas, host] = await planRendering(
 		targetOs,
 		canvas_noise,
-		pyTruthy(webgl_config) ||
-			(pyTruthy(config["webGl:vendor"]) && pyTruthy(config["webGl:renderer"])),
+		pyTruthy(namedGpu[0]) && pyTruthy(namedGpu[1])
+			? [namedGpu[0], namedGpu[1]]
+			: null,
 		Boolean(block_webgl),
 		// With the lease this launch carries (minted above): a Pro build will not start without one.
 		() =>

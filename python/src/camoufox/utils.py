@@ -1288,25 +1288,25 @@ def attach_context_defaults(browser: Any, no_viewport_default: bool, geometry: O
 def plan_rendering(
     target_os: str,
     canvas_noise: Optional[bool],
-    named_gpu: bool,
+    named_gpu: Optional[Gpu],
     webgl_disabled: bool,
     probe: Callable[[], Optional[Gpu]],
 ) -> Tuple[bool, Optional[Gpu]]:
     """Whether the canvas is covered, and the host GPU the identity claims.
 
     The canvas renders on the host, so the identity claims what Firefox reports
-    there when it can: on the host's OS, with no GPU named, a GPU or software
-    renderer fpgen has recorded there. With WebGL off no GPU is claimed. Any
-    other identity contradicts the pixels, so the canvas is covered unless the
-    caller chose canvas_noise=False.
+    there when it can: on the host's OS, a GPU or software renderer fpgen has
+    recorded there, with no GPU named or that same one named. With WebGL off no
+    GPU is claimed. Any other identity contradicts the pixels, so the canvas is
+    covered unless the caller chose canvas_noise=False.
     """
     if canvas_noise:
         return True, None
-    if target_os == _host_os_key() and not named_gpu:
+    if target_os == _host_os_key():
         host = None if webgl_disabled else probe()
-        if host is None:
+        if host is None and named_gpu is None:
             return False, None
-        if host in firefox_gpus(target_os):
+        if host in firefox_gpus(target_os) and named_gpu in (None, host):
             return False, host
     return canvas_noise is None, None
 
@@ -1325,7 +1325,7 @@ def host_identity(from_options: Dict[str, Any], canvas_noise: Optional[bool]) ->
     # Without the placeholder, the launch claimed the host's OS and no named GPU.
     host_os = _host_os_key()
     covered, gpu = plan_rendering(
-        host_os, None, False, bool(prefs.get('webgl.disabled')),
+        host_os, None, None, bool(prefs.get('webgl.disabled')),
         lambda: host_gpu(from_options['executable_path'], from_options['headless'], from_options['env'], prefs),
     )
     return None if covered else (host_os, gpu)
@@ -2712,10 +2712,11 @@ def launch_options(
     # the screen, which the host core count and the display clamp replace.
     warn_kept_incoherent(coherence.drop_incoherent_source_values(config, target_os, _caller_keys))
 
+    named_gpu = webgl_config or (config.get('webGl:vendor'), config.get('webGl:renderer'))
     cover_canvas, host = plan_rendering(
         target_os,
         canvas_noise,
-        bool(webgl_config or (config.get('webGl:vendor') and config.get('webGl:renderer'))),
+        (named_gpu[0], named_gpu[1]) if all(named_gpu) else None,
         bool(block_webgl),
         # With the lease this launch carries (minted above): a Pro build will not start without one.
         lambda: host_gpu(
