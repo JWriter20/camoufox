@@ -256,7 +256,7 @@ def select_gpu(selector: Optional[Union[str, int]] = None, gpus: Optional[List[G
 def headless_render_node(
     selector: Optional[Union[str, int]] = None, gpus: Optional[List[GpuDevice]] = None
 ) -> Optional[str]:
-    """The render node a display-less headless launch draws with, or None for
+    """The render node a headless launch draws with, or None for
     Mesa's software rasterizer.
 
     The card `selector` (or CAMOUFOX_GPU) names, as select_gpu reads it, or

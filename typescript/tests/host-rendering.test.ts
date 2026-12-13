@@ -300,6 +300,29 @@ describe.skipIf(!MODEL.ok)("WebGPU", () => {
 	});
 });
 
+it("the probe draws on the headless launch's GPU", async () => {
+	// The probe rendered in software while the launch drew on the card, so
+	// every Linux identity on a machine with a GPU claimed llvmpipe.
+	const launch = vi.spyOn(firefox, "launch").mockResolvedValue({
+		newPage: async () => ({ evaluate: async () => null }),
+		close: async () => undefined,
+	} as any);
+	const nodes = [129, 130].map((n) => ({
+		CAMOU_HEADLESS_RENDER_NODE: `/dev/dri/renderD${n}`,
+	}));
+	for (const node of nodes) {
+		await hostGpu(
+			"/nonexistent/camoufox-node",
+			true,
+			{ HOME: "/home/u", CAMOU_CONFIG_1: "{}", ...node },
+			{},
+		);
+	}
+	expect(launch.mock.calls.map(([options]) => options?.env)).toEqual(
+		nodes.map((node) => ({ HOME: "/home/u", ...node })),
+	);
+});
+
 it("the probe ignores what the launcher adds to the environment", async () => {
 	// hostIdentity probes with the launch's env and prefs, which carry CAMOU_*,
 	// FONTCONFIG_FILE and prefs that choose no device; that must hit

@@ -633,7 +633,7 @@ class TestVtGuard:
 
 
 class TestHeadlessRenderNode:
-    """Which GPU a display-less headless=True launch on Linux draws with."""
+    """Which GPU a headless=True launch on Linux draws with."""
 
     @pytest.fixture(autouse=True)
     def _no_env(self, monkeypatch):
@@ -681,7 +681,7 @@ class TestHeadlessRenderNode:
 
 
 class TestHeadlessGpuLaunch:
-    """A display-less headless=True launch on Linux names its GPU to the browser, through NewBrowser
+    """A headless=True launch on Linux names its GPU to the browser, through NewBrowser
     (start_virtual_display) and through launch_options() alone (Playwright's launch(), a Pro lease)."""
 
     @pytest.fixture(autouse=True)
@@ -703,11 +703,20 @@ class TestHeadlessGpuLaunch:
         assert kwargs == {'env': {}}
 
     @pytest.mark.parametrize('display', [{'DISPLAY': ':0'}, {'WAYLAND_DISPLAY': 'wayland-0'}])
-    def test_a_launch_with_a_display_uses_its_gl(self, monkeypatch, display):
-        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: pytest.fail('picked a GPU'))
+    def test_the_desktops_display_is_left_out(self, monkeypatch, display):
+        """Headless is the same browser in a desktop's shell, in an ssh one whose DISPLAY refuses it,
+        and on a server."""
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: '/dev/dri/renderD129')
         env = dict(display)
         utils._headless_gpu_env(True, env)
-        assert env == display
+        assert env == {utils.HEADLESS_RENDER_NODE_ENV: '/dev/dri/renderD129'}
+        kwargs = {'env': dict(display)}
+        assert utils.start_virtual_display(True, False, kwargs) == (None, True)
+        assert kwargs == {'env': env}
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: None)
+        kwargs = {'gpu': 'software', 'env': dict(display)}
+        utils.start_virtual_display(True, False, kwargs)
+        assert kwargs == {'env': {}}
 
     def test_other_hosts_and_modes_are_left_alone(self, monkeypatch):
         monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: pytest.fail('picked a GPU'))

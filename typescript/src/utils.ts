@@ -2006,7 +2006,7 @@ export type Headless = boolean | "virtual" | "virtual-gpu";
 /** The options of the display headless="virtual-gpu" starts. */
 export interface GpuDisplayOptions {
 	/** The GPU for headless="virtual-gpu" and, on Linux, for headless=true
-	 * without a display: an index, a render or card node, a PCI address,
+	 * an index, a render or card node, a PCI address,
 	 * vendor:device ids or a vendor name. Defaults to $CAMOUFOX_GPU, or the
 	 * host's only GPU. headless=true also takes "software", and defaults to the
 	 * boot card when there are several. */
@@ -2017,44 +2017,40 @@ export interface GpuDisplayOptions {
 }
 
 /**
- * The DRM render node a display-less headless launch draws with on Linux; the
+ * The DRM render node a headless launch draws with on Linux; the
  * browser's glxtest and GfxInfo read it. Unset: Mesa's software rasterizer.
  */
 export const HEADLESS_RENDER_NODE_ENV = "CAMOU_HEADLESS_RENDER_NODE";
 
-function isDisplaylessHeadless(headless: unknown, env: EnvVars): boolean {
-	return (
-		headless === true &&
-		utilsDeps.hostOsKey() === "lin" &&
-		!env.DISPLAY &&
-		!env.WAYLAND_DISPLAY
-	);
+function isLinuxHeadless(headless: unknown): boolean {
+	return headless === true && utilsDeps.hostOsKey() === "lin";
 }
 
 /**
- * Names in `env` the GPU a display-less headless=true launch on Linux draws
- * with, as a desktop does: the card gpu= names, else CAMOUFOX_GPU's or the
- * host's only or boot GPU (headlessRenderNode). With a display, headless
- * Firefox uses that display's GL instead; a node already named is kept.
+ * Names in `env` the GPU a headless=true launch on Linux draws with, as a
+ * desktop does: the card gpu= names, else CAMOUFOX_GPU's or the host's only or
+ * boot GPU (headlessRenderNode). A node already named is kept.
+ *
+ * The desktop's display is taken out: headless Firefox would draw through it,
+ * in software and not at all where it refuses the connection (an ssh shell's
+ * DISPLAY), so a page would see another browser than on a server.
  */
 export function headlessGpuEnv(
 	headless: unknown,
 	env: EnvVars,
 	gpu?: string | number,
 ): void {
-	if (
-		!isDisplaylessHeadless(headless, env) ||
-		HEADLESS_RENDER_NODE_ENV in env
-	) {
-		return;
-	}
+	if (!isLinuxHeadless(headless)) return;
+	delete env.DISPLAY;
+	delete env.WAYLAND_DISPLAY;
+	if (HEADLESS_RENDER_NODE_ENV in env) return;
 	const node = utilsDeps.headlessRenderNode(gpu);
 	if (node) env[HEADLESS_RENDER_NODE_ENV] = node;
 }
 
 /**
  * Start the display headless="virtual" or "virtual-gpu" asks for, or pick the
- * GPU a display-less headless=true launch on Linux draws with.
+ * GPU a headless=true launch on Linux draws with.
  *
  * Takes the display's own options out of `options` and points the launch at
  * the display. Returns the display, or null, and the headless value to launch
@@ -2069,7 +2065,7 @@ export async function startVirtualDisplay(
 	delete options.gpu;
 	delete options.require_gpu;
 	const env = (options.env ?? process.env) as EnvVars;
-	if (isDisplaylessHeadless(headless, env)) {
+	if (isLinuxHeadless(headless)) {
 		if (require_gpu !== undefined) {
 			throw new ValueError(
 				"require_gpu applies to headless='virtual-gpu' only",
@@ -2077,7 +2073,13 @@ export async function startVirtualDisplay(
 		}
 		const picked = { ...env };
 		headlessGpuEnv(headless, picked, gpu);
-		if (HEADLESS_RENDER_NODE_ENV in picked) options.env = picked;
+		if (
+			HEADLESS_RENDER_NODE_ENV in picked ||
+			"DISPLAY" in env ||
+			"WAYLAND_DISPLAY" in env
+		) {
+			options.env = picked;
+		}
 		return [null, true];
 	}
 	let display: VirtualDisplay;
@@ -2093,7 +2095,7 @@ export async function startVirtualDisplay(
 		};
 	} else if (gpu !== undefined || require_gpu !== undefined) {
 		throw new ValueError(
-			"gpu applies to headless='virtual-gpu' and a display-less headless=true on Linux; " +
+			"gpu applies to headless='virtual-gpu' and headless=true on Linux; " +
 				"require_gpu to headless='virtual-gpu' only",
 		);
 	} else if (headless === "virtual") {

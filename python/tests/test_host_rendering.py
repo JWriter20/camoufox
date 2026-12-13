@@ -250,6 +250,19 @@ def test_the_probe_ignores_what_the_launcher_adds_to_the_environment():
     assert probe.call_args_list[0] == probe.call_args_list[1]
 
 
+def test_the_probe_draws_on_the_headless_launch_s_gpu():
+    """The probe rendered in software while the launch drew on the card, so every Linux identity on a
+    machine with a GPU claimed llvmpipe. Two cards are two probes."""
+    from camoufox import host_rendering
+
+    nodes = [{"CAMOU_HEADLESS_RENDER_NODE": f"/dev/dri/renderD{n}"} for n in (129, 130)]
+    with mock.patch.object(host_rendering, "_host_gpu", return_value=HOST_GPU) as probe:
+        for node in nodes:
+            host_gpu("/bin/camoufox", True, {"HOME": "/home/u", "CAMOU_CONFIG_1": "{}", **node}, {})
+
+    assert [dict(c.args[2]) for c in probe.call_args_list] == [{"HOME": "/home/u", **node} for node in nodes]
+
+
 def test_a_timed_out_host_gpu_probe_takes_its_browser_down(tmp_path, monkeypatch):
     """A display that accepts connections but never answers the X handshake
     leaves Firefox hung. The launch fails, naming the display, and the hung

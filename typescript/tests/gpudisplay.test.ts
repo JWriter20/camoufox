@@ -236,7 +236,7 @@ describe("selection", () => {
 	});
 });
 
-describe("the GPU of a display-less headless launch", () => {
+describe("the GPU of a headless launch", () => {
 	const BOOTED = [NVIDIA, AMD, { ...AMD_IGPU, bootVga: true }];
 	beforeEach(() => vi.stubEnv("CAMOUFOX_GPU", ""));
 
@@ -426,7 +426,7 @@ describe("the launch", () => {
 		).rejects.toThrow(/virtual-gpu/);
 	});
 
-	it("hands a display-less headless launch its card", async () => {
+	it("hands a headless launch its card", async () => {
 		deps.hostOsKey = () => "lin";
 		const picked: any[] = [];
 		deps.headlessRenderNode = (gpu) => {
@@ -444,6 +444,26 @@ describe("the launch", () => {
 		await expect(
 			utils.startVirtualDisplay(true, false, { require_gpu: true, env: {} }),
 		).rejects.toThrow(/require_gpu/);
+	});
+
+	it("leaves the desktop's display out", async () => {
+		// Headless is the same browser in a desktop's shell, in an ssh one whose
+		// DISPLAY refuses it, and on a server.
+		deps.hostOsKey = () => "lin";
+		const node = { [utils.HEADLESS_RENDER_NODE_ENV]: "/dev/dri/renderD129" };
+		for (const display of [
+			{ DISPLAY: ":0" },
+			{ WAYLAND_DISPLAY: "wayland-0" },
+		]) {
+			deps.headlessRenderNode = () => "/dev/dri/renderD129";
+			const env: Record<string, string> = { ...display };
+			utils.headlessGpuEnv(true, env);
+			expect(env).toEqual(node);
+			deps.headlessRenderNode = () => null;
+			const software: any = { gpu: "software", env: { ...display } };
+			await utils.startVirtualDisplay(true, false, software);
+			expect(software).toEqual({ env: {} });
+		}
 	});
 
 	it("hands it through launchOptions() alone too", async () => {
@@ -469,8 +489,6 @@ describe("the launch", () => {
 		};
 		const named = { [utils.HEADLESS_RENDER_NODE_ENV]: "/dev/dri/renderD130" };
 		for (const [headless, env] of [
-			[true, { DISPLAY: ":0" }],
-			[true, { WAYLAND_DISPLAY: "wayland-0" }],
 			[true, named],
 			[false, {}],
 			["virtual", {}],

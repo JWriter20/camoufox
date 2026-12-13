@@ -45,6 +45,10 @@ _LAUNCHER_ENV = ('CAMOU_', 'FONTCONFIG_FILE')
 # exits before it renders anything. It is not part of the cache key: a new
 # lease does not move the GPU.
 _LEASE_ENV = 'CAMOU_LEASE_FILE'
+# And the GPU a headless launch on Linux draws with (utils._headless_gpu_env):
+# without it the probe reads the software rasterizer and the identity claims
+# llvmpipe over the card's pixels.
+_RENDER_NODE_ENV = 'CAMOU_HEADLESS_RENDER_NODE'
 
 Gpu = Tuple[str, str]
 
@@ -101,7 +105,7 @@ def host_gpu(
     return _host_gpu(
         str(executable_path),
         bool(headless),
-        tuple(sorted((k, str(v)) for k, v in env.items() if not k.startswith(_LAUNCHER_ENV))),
+        tuple(sorted((k, str(v)) for k, v in env.items() if k == _RENDER_NODE_ENV or not k.startswith(_LAUNCHER_ENV))),
         tuple(sorted((k, prefs[k]) for k in GPU_PREFS if k in prefs)),
         env.get(_LEASE_ENV),
     )

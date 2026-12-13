@@ -486,8 +486,8 @@ the identity claim the host's OS, and does the host render on a GPU?
 A software-rendering host never claims a GPU. Firefox reads the name and the
 pixels from one GL context, so a GPU name over software pixels never happens on
 a real machine: with a broken GPU driver, Firefox reports `llvmpipe` too. To
-report a GPU, render on one: `headless=True` on Linux without a display does, with
-no display server.
+report a GPU, render on one: `headless=True` on Linux does, with
+no display server and whatever `DISPLAY` says.
 
 That is the default. These options override it:
 
