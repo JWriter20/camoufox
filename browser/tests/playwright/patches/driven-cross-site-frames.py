@@ -16,6 +16,7 @@ processes and taking them away.
 """
 
 import http.server
+import itertools
 import sys
 import threading
 from pathlib import Path
@@ -171,6 +172,40 @@ def same_process(page, port):
     return names.count("Isolated Web Co") < 2, names
 
 
+OVERRIDES = """() => ({touch: 'ontouchstart' in window, dark: matchMedia('(prefers-color-scheme: dark)').matches,
+  contrast: matchMedia('(prefers-contrast: more)').matches, still: matchMedia('(prefers-reduced-motion)').matches,
+  forced: matchMedia('(forced-colors: active)').matches, print: matchMedia('print').matches,
+  scale: devicePixelRatio, online: navigator.onLine})"""
+
+
+def settings(browser, port):
+    """What the driver set on a page, in every document it goes on to show."""
+    top, other = f"http://127.0.0.1:{port}/", f"http://localhost:{port}/"
+    context = browser.new_context(has_touch=True, color_scheme="dark", contrast="more", reduced_motion="reduce",
+                                  forced_colors="active", device_scale_factor=3, viewport={"width": 900, "height": 500})
+    page = context.new_page()
+    page.emulate_media(media="print")
+    # Firefox prints in the light scheme, whatever the page's.
+    want = {"touch": True, "dark": False, "contrast": True, "still": True, "forced": True, "print": True,
+            "scale": 3, "online": True}
+    page.goto(top + "next")
+    yield "a page has its context's settings", page.evaluate(OVERRIDES) == want, page.evaluate(OVERRIDES)
+    page.goto(other + "next")
+    yield "and the next site it shows", page.evaluate(OVERRIDES) == want, page.evaluate(OVERRIDES)
+    page.goto(top)
+    seen = {f.name: f.evaluate(OVERRIDES) for f in page.frames}
+    yield "and each frame of another site", len(seen) == 3 and all(v == want for v in seen.values()), seen
+    page.goto(other + "next")
+    page.emulate_media(media="screen")
+    page.go_back()
+    seen = page.evaluate(OVERRIDES)
+    yield "a page from the cache has them as they are now", seen == {**want, "print": False, "dark": True}, seen
+    page.goto("data:text/html,hello")
+    page.goto("about:blank")
+    yield "about:blank is one navigation", page.url == "about:blank", page.url
+    context.close()
+
+
 def main() -> int:
     from camoufox.sync_api import Camoufox
 
@@ -189,7 +224,7 @@ def main() -> int:
             page = browser.new_page()
             page.set_default_timeout(15_000)
             try:
-                for name, passed, detail in checks(page, port):
+                for name, passed, detail in itertools.chain(checks(page, port), settings(browser, port)):
                     print(f"{'ok' if passed else 'FAIL'}  {name}" + ("" if passed else f": {detail}"), flush=True)
                     if not passed:
                         failed.append(name)

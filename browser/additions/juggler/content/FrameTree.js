@@ -825,7 +825,8 @@ class Frame {
     ChromeUtils.camouSealFingerprintSetters(camouInnerWindowId);
 
     const url = this.docShell().QueryInterface(Ci.nsIWebNavigation).currentURI?.spec;
-    if (url === 'about:blank' && !this._url) {
+    // With a navigation to about:blank pending, its own commit follows.
+    if (url === 'about:blank' && !this._url && !this._pendingNavigationId) {
       // Sometimes FrameTree is created too early, before the location has been set.
       this._url = url;
       this._frameTree.emit(FrameTree.Events.NavigationCommitted, this);

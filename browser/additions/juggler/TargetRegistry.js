@@ -721,6 +721,13 @@ export class PageTarget {
       helper.addProgressListener(tab.linkedBrowser, navigationListener, Ci.nsIWebProgress.NOTIFY_LOCATION),
       helper.addEventListener(this._linkedBrowser, 'DOMModalDialogClosed', event => this._updateModalDialogs()),
       helper.addEventListener(this._linkedBrowser, 'WillChangeBrowserRemoteness', event => this._willChangeBrowserRemoteness()),
+      // A page that changes process, or comes back from the bfcache, has another
+      // BrowsingContext. CanonicalBrowsingContext::ReplacedBy carries over some
+      // of the overrides, and a cached page's are as old as the page.
+      helper.addEventListener(this._linkedBrowser, 'XULFrameLoaderCreated', event => {
+        if (event.target === this._linkedBrowser)
+          this.updateOverridesForBrowsingContext();
+      }),
     ];
 
     this._disposed = false;
