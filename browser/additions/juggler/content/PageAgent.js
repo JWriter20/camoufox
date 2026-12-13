@@ -287,6 +287,16 @@ export class PageAgent {
       frameId: frame.id(),
       name,
     });
+    // The page Firefox shows for an empty 4xx or 5xx response is opened while
+    // that response's own load ends, and the load of the page never does: its
+    // readyState stays 'interactive' (stock Firefox too). It is all there by
+    // now, and a navigation to it would wait for load until it times out.
+    if (name === 'DOMContentLoaded' && /^about:neterror\?e=(httpErrorPage|serverError)&/.test(document.documentURI)) {
+      this._browserPage.emit('pageEventFired', {
+        frameId: frame.id(),
+        name: 'load',
+      });
+    }
   }
 
   _onRuntimeError({ executionContext, message, stack, location }) {

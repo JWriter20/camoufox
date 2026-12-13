@@ -112,6 +112,7 @@ GROUPS: Dict[str, Tuple[str, ...]] = {
         "driven-bfcache",
         "driven-cross-site-frames",
         "driven-drag-gtk",
+        "driven-empty-error",
         "driven-evaluate-globals",
         "driven-fill-paste",
         "driven-global-order",
