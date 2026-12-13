@@ -18,6 +18,11 @@ it named reports windowLayerManagerType "WebRender" and HW_COMPOSITING,
 WEBRENDER and ACCELERATED_CANVAS2D available. A -headless launch with no node
 stays on "WebRender (Software)", as stock headless does.
 
+macOS and Windows need no node: a -headless launch uses the machine's GPU. It
+also runs the GPU process (layers.gpu-process.allow-headless in camoufox.cfg),
+which stock headless turns off: without it accelerated canvas and WebGPU are
+off there, so a page read CPU-drawn canvas pixels and got no WebGPU adapter.
+
     python browser/tests/playwright/patches/headless-gpu-webrender.py
 """
 
@@ -34,6 +39,7 @@ from helpers import Marionette, free_port, marionette_args, marionette_env, reso
 
 SPEC = Path(__file__).resolve().parent / "headless-software-webgl.py"
 FEATURES = ("HW_COMPOSITING", "WEBRENDER", "ACCELERATED_CANVAS2D")
+GPU_PROCESS_FEATURES = (*FEATURES, "GPU_PROCESS", "WEBGPU")
 
 JS = """
 const done = arguments[arguments.length - 1];
@@ -82,6 +88,15 @@ def render_nodes() -> list[str]:
 
 def main() -> int:
     binary = resolve_binary()
+    if sys.platform in ("darwin", "win32"):
+        got = graphics(binary, None)
+        print(f"  headless: {got.get('wr')} {({f: got['features'].get(f) for f in GPU_PROCESS_FEATURES})}")
+        off = [f for f in GPU_PROCESS_FEATURES if got["features"].get(f) != "available"]
+        if got.get("wr") != "WebRender" or off:
+            print(f"FAIL: headless composites with {got.get('wr')!r}; off: {off}")
+            return 1
+        print("PASS: headless composites on the GPU, in the GPU process, as a headed browser does")
+        return 0
     failures = []
     seen = {}
     software = graphics(binary, None)
