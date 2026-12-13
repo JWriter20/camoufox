@@ -103,6 +103,8 @@ class GpuDevice:
     kernel_driver: str
     # /dev/nvidia<minor> for the NVIDIA driver, which renders through it.
     nvidia_node: Optional[str] = None
+    # The card the firmware booted on (sysfs boot_vga), the one a desktop draws with.
+    boot_vga: bool = False
 
     @property
     def drm_nodes(self) -> List[str]:
@@ -197,6 +199,7 @@ def enumerate_gpus(root: Union[str, Path] = '/') -> List[GpuDevice]:
                 device_id=_read(device / 'device').lower(),
                 kernel_driver=driver,
                 nvidia_node=_nvidia_minor(root, real.name) if driver == 'nvidia' else None,
+                boot_vga=_read(device / 'boot_vga') == '1',
             )
         )
     return sorted(gpus, key=lambda gpu: gpu.pci_address)
@@ -248,6 +251,37 @@ def select_gpu(selector: Optional[Union[str, int]] = None, gpus: Optional[List[G
             f'virtual-gpu: {selector!r} matches {len(matched)} GPUs:\n{_listing(gpus, matched)}'
         )
     return matched[0]
+
+
+def headless_render_node(
+    selector: Optional[Union[str, int]] = None, gpus: Optional[List[GpuDevice]] = None
+) -> Optional[str]:
+    """The render node a display-less headless launch draws with, or None for
+    Mesa's software rasterizer.
+
+    The card `selector` (or CAMOUFOX_GPU) names, as select_gpu reads it, or
+    'software'. Without one: the host's only GPU, or the card it booted on,
+    which a desktop on this machine would draw with. A machine with no GPU
+    draws in software, as it does with a display. Several GPUs and no boot
+    card among them raises: the card is named, never guessed.
+    """
+    if selector is None:
+        selector = os.environ.get(GPU_ENV_VAR) or None
+    if str(selector).strip().lower() == 'software':
+        return None
+    if gpus is None:
+        gpus = enumerate_gpus()
+    if selector is not None:
+        return select_gpu(selector, gpus).render_node
+    if not gpus:
+        return None
+    boot = [gpu for gpu in gpus if gpu.boot_vga]
+    if len(gpus) == 1 or len(boot) == 1:
+        return (gpus if len(gpus) == 1 else boot)[0].render_node
+    raise AmbiguousGpuSelection(
+        f'headless: {len(gpus)} GPUs and none the boot card. Name one with gpu= or {GPU_ENV_VAR}, '
+        f"or gpu='software':\n{_listing(gpus)}"
+    )
 
 
 def xorg_config(gpu: GpuDevice, screen: str = GPU_SCREEN) -> str:
