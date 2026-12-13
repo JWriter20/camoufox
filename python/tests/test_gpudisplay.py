@@ -733,13 +733,15 @@ class TestHeadlessGpuLaunch:
         seen = {}
         real = utils._headless_gpu_env
 
+        class Picked(Exception):
+            """Stops the launch once the pick has run: the rest of a launch is not this test's."""
+
         def spy(headless, env, gpu=None):
             real(headless, env, gpu)
             seen.update(env)
+            raise Picked
 
         monkeypatch.setattr(utils, '_headless_gpu_env', spy)
-        try:
+        with pytest.raises(Picked):
             utils.launch_options(headless=True, env={'HOME': str(tmp_path)}, i_know_what_im_doing=True)
-        except Exception:
-            pass  # only the env the pick saw matters here, not the rest of a launch on this host
         assert seen.get(utils.HEADLESS_RENDER_NODE_ENV) == '/dev/dri/renderD129'
