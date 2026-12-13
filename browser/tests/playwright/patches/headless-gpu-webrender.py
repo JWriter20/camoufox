@@ -9,7 +9,7 @@ headless-gpu-webrender.patch, when the launcher names a render node
 (CAMOU_HEADLESS_RENDER_NODE) and there is no display, keeps hardware WebRender:
 the widget follows gfxVars instead of forcing software, WebRender's EGL config
 asks for pbuffers (an EGL device display has no window configs), and a
-headless widget gets RenderCompositorHeadlessEGL, which renders into an FBO and
+headless widget gets RenderCompositorHeadlessGL, which renders into an FBO and
 copies it to the widget only for a snapshot listener (Playwright screenshots
 and screencast).
 
