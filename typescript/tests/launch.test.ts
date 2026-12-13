@@ -223,6 +223,36 @@ describe("test_launch_environment: prefs", () => {
 		config: { "navigator.userAgent": u, ...config },
 	});
 
+	describe("headless Linux reads the desktop (headless-desktop.json)", () => {
+		const LINUX =
+			"Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0";
+
+		it("gives a headless Linux identity Ubuntu GNOME's look", async () => {
+			utils.utilsDeps.hostOsKey = () => "lin";
+			const prefs = await prefsFor({
+				...ua(LINUX),
+				headless: true,
+				firefox_user_prefs: { "ui.dragThresholdY": 5 },
+			});
+			expect(prefs).toMatchObject({
+				...utils.HEADLESS_DESKTOP.lin.prefs,
+				"ui.dragThresholdY": 5,
+			});
+			expect(prefs["ui.font.menu"]).toBe("Ubuntu Sans");
+		});
+
+		it.each([
+			[false, LINUX, "lin"],
+			[true, WIN_UA, "lin"],
+			[true, LINUX, "win"],
+		] as const)("leaves headless=%s %s on %s alone", async (headless, u, host) => {
+			utils.utilsDeps.hostOsKey = () => host;
+			const prefs = await prefsFor({ ...ua(u), headless });
+			expect(prefs["ui.font.menu"]).not.toBe("Ubuntu Sans");
+			expect(prefs["ui.dragThresholdX"]).not.toBe(8);
+		});
+	});
+
 	describe("font fallback async pref (Linux only)", () => {
 		const PREF = "gfx.font_rendering.fallback.async";
 		it("linux disables it", async () => {

@@ -49,7 +49,6 @@ import {
 	identitySeed,
 	loadOsFonts,
 	placeWindow,
-	RECORDED_WINDOW_CHROME,
 	raiseScreenToModernFloor,
 	Screen,
 	screenFloor,
@@ -60,10 +59,17 @@ import {
 	setOutputLatencyDefault,
 	setWindowsAliasLoadDefault,
 	targetOsFromPlatform,
+	VIEWPORT_WINDOW_CHROME,
 	WINDOWS_11_MARKER_FONTS,
 } from "./fingerprints.js";
 import { allowGeoip, geoipAllowed, getGeolocation } from "./geolocation.js";
-import { GPU_PREFS, GpuDisplay, proveGpu, selectGpu } from "./gpudisplay.js";
+import {
+	GPU_PREFS,
+	GpuDisplay,
+	headlessRenderNode,
+	proveGpu,
+	selectGpu,
+} from "./gpudisplay.js";
 import {
 	addCanvasPlaceholder,
 	type Gpu,
@@ -210,6 +216,11 @@ export const WINDOWS_UI_COLORS: Readonly<Record<string, string>> =
 // WINDOWS_BEHAVIOUR_PREFS in the Python launcher for each one's reason).
 export const WINDOWS_BEHAVIOUR_PREFS: Record<string, any> =
 	LAUNCHER_CONSTANTS.windowsBehaviourPrefs;
+
+/** The look-and-feel prefs a headless Linux identity reads (launchOptions). */
+export const HEADLESS_DESKTOP: {
+	lin: { prefs: Record<string, string | number | boolean> };
+} = loadDataFile("headless-desktop.json");
 
 /** Monitor pixels per CSS pixel of the window at the scale it renders at.
  * Linux reports the monitor in pixels at scale 1. On Windows and macOS the
@@ -387,6 +398,7 @@ export const utilsDeps = {
 	drawVoiceConfig,
 	setMediaDevicesDefaults,
 	hostGpu,
+	headlessRenderNode,
 	selectGpu,
 	// The WebGL draws read fpgen's model, fetched on first use like Python's.
 	firefoxGpus: async (targetOs: string) => {
@@ -1512,7 +1524,7 @@ export function launchGeometry(
 	const size = (["Width", "Height"] as const).map((axis, i) => {
 		const inner = config[`window.inner${axis}`];
 		return inner
-			? inner + RECORDED_WINDOW_CHROME[osKey][i]
+			? inner + VIEWPORT_WINDOW_CHROME[osKey][i]
 			: config[`window.outer${axis}`];
 	});
 	const window: Box | null = size.every(Boolean)
@@ -1546,7 +1558,7 @@ function warnViewportScreen(
 		viewport: fmtSize(viewport),
 		screen: fmtSize(claimed),
 		os: OS_NAMES[geometry.os],
-		chrome: fmtSize(RECORDED_WINDOW_CHROME[geometry.os]),
+		chrome: fmtSize(VIEWPORT_WINDOW_CHROME[geometry.os]),
 		taskbar: BASELINE_TASKBAR_HEIGHT[geometry.os],
 		reason,
 	});
@@ -1732,7 +1744,7 @@ export function viewportScreenBound(
 	window: readonly [number, number] | null | undefined,
 ): Screen {
 	const floors = osKeys(os).map((key) => {
-		const [chromeW, chromeH] = RECORDED_WINDOW_CHROME[key];
+		const [chromeW, chromeH] = VIEWPORT_WINDOW_CHROME[key];
 		const outer = window ?? [viewport[0] + chromeW, viewport[1] + chromeH];
 		return screenFloor(
 			key,
@@ -1993,9 +2005,11 @@ export type Headless = boolean | "virtual" | "virtual-gpu";
 
 /** The options of the display headless="virtual-gpu" starts. */
 export interface GpuDisplayOptions {
-	/** The GPU for headless="virtual-gpu": an index, a render or card node, a
-	 * PCI address, vendor:device ids or a vendor name. Defaults to
-	 * $CAMOUFOX_GPU, or the host's only GPU. */
+	/** The GPU for headless="virtual-gpu" and, on Linux, for headless=true
+	 * without a display: an index, a render or card node, a PCI address,
+	 * vendor:device ids or a vendor name. Defaults to $CAMOUFOX_GPU, or the
+	 * host's only GPU. headless=true also takes "software", and defaults to the
+	 * boot card when there are several. */
 	gpu?: string | number;
 	/** Fail the launch (the default) when the browser on the GPU display does
 	 * not render on the GPU; false warns instead. */
@@ -2003,7 +2017,44 @@ export interface GpuDisplayOptions {
 }
 
 /**
- * Start the display headless="virtual" or "virtual-gpu" asks for.
+ * The DRM render node a display-less headless launch draws with on Linux; the
+ * browser's glxtest and GfxInfo read it. Unset: Mesa's software rasterizer.
+ */
+export const HEADLESS_RENDER_NODE_ENV = "CAMOU_HEADLESS_RENDER_NODE";
+
+function isDisplaylessHeadless(headless: unknown, env: EnvVars): boolean {
+	return (
+		headless === true &&
+		utilsDeps.hostOsKey() === "lin" &&
+		!env.DISPLAY &&
+		!env.WAYLAND_DISPLAY
+	);
+}
+
+/**
+ * Names in `env` the GPU a display-less headless=true launch on Linux draws
+ * with, as a desktop does: the card gpu= names, else CAMOUFOX_GPU's or the
+ * host's only or boot GPU (headlessRenderNode). With a display, headless
+ * Firefox uses that display's GL instead; a node already named is kept.
+ */
+export function headlessGpuEnv(
+	headless: unknown,
+	env: EnvVars,
+	gpu?: string | number,
+): void {
+	if (
+		!isDisplaylessHeadless(headless, env) ||
+		HEADLESS_RENDER_NODE_ENV in env
+	) {
+		return;
+	}
+	const node = utilsDeps.headlessRenderNode(gpu);
+	if (node) env[HEADLESS_RENDER_NODE_ENV] = node;
+}
+
+/**
+ * Start the display headless="virtual" or "virtual-gpu" asks for, or pick the
+ * GPU a display-less headless=true launch on Linux draws with.
  *
  * Takes the display's own options out of `options` and points the launch at
  * the display. Returns the display, or null, and the headless value to launch
@@ -2017,6 +2068,18 @@ export async function startVirtualDisplay(
 	const { gpu, require_gpu } = options;
 	delete options.gpu;
 	delete options.require_gpu;
+	const env = (options.env ?? process.env) as EnvVars;
+	if (isDisplaylessHeadless(headless, env)) {
+		if (require_gpu !== undefined) {
+			throw new ValueError(
+				"require_gpu applies to headless='virtual-gpu' only",
+			);
+		}
+		const picked = { ...env };
+		headlessGpuEnv(headless, picked, gpu);
+		if (HEADLESS_RENDER_NODE_ENV in picked) options.env = picked;
+		return [null, true];
+	}
 	let display: VirtualDisplay;
 	if (headless === "virtual-gpu") {
 		display = new GpuDisplay(
@@ -2030,7 +2093,8 @@ export async function startVirtualDisplay(
 		};
 	} else if (gpu !== undefined || require_gpu !== undefined) {
 		throw new ValueError(
-			"gpu and require_gpu apply to headless='virtual-gpu' only",
+			"gpu applies to headless='virtual-gpu' and a display-less headless=true on Linux; " +
+				"require_gpu to headless='virtual-gpu' only",
 		);
 	} else if (headless === "virtual") {
 		display = new VirtualDisplay(debug ?? false);
@@ -2371,6 +2435,9 @@ async function buildLaunchOptions(
 	// mappings supplied by callers. In particular, DISPLAY must not outlive the
 	// virtual display that owns it.
 	env = env == null ? ({ ...process.env } as EnvVars) : { ...env };
+	// Here and not only in NewBrowser, so a caller that launches with these
+	// options itself (Playwright's launch(), a Pro lease) gets the same GPU.
+	headlessGpuEnv(headless, env);
 	// CAMOUFOX_EXECUTABLE_PATH points every launch at a specific build without
 	// threading the path through each call site; the CI runners set it.
 	const envExecutable = (process.env.CAMOUFOX_EXECUTABLE_PATH ?? "").trim();
@@ -2706,7 +2773,7 @@ async function buildLaunchOptions(
 	// After the ratio moved, which rescales every CSS size: the viewport is in
 	// the pixels the page reports, so its window is placed in them too.
 	if (fitViewport && launchViewport && !window) {
-		const [chromeW, chromeH] = RECORDED_WINDOW_CHROME[targetOs];
+		const [chromeW, chromeH] = VIEWPORT_WINDOW_CHROME[targetOs];
 		placeWindow(
 			config,
 			launchViewport[0] + chromeW,
@@ -2936,6 +3003,21 @@ async function buildLaunchOptions(
 		setInto(firefox_user_prefs, "ui.useOverlayScrollbars", windows11 ? 1 : 0);
 	} else {
 		setInto(firefox_user_prefs, "ui.useOverlayScrollbars", 1);
+	}
+
+	// Headless Firefox on Linux has no GTK: its look-and-feel is a table of
+	// stand-ins (system colors, system fonts, drag threshold, scrollbar
+	// behaviour) a page reads. A ui.* pref comes before that table, so headless
+	// reads what stock reads on the desktop a Linux identity claims
+	// (headless-desktop.json). Headed, GTK gives the desktop's own values.
+	if (
+		headless === true &&
+		targetOs === "lin" &&
+		utilsDeps.hostOsKey() === "lin"
+	) {
+		for (const [pref, value] of Object.entries(HEADLESS_DESKTOP.lin.prefs)) {
+			setInto(firefox_user_prefs, pref, value);
+		}
 	}
 
 	// Colour scheme: on its own OS the browser follows the desktop like stock

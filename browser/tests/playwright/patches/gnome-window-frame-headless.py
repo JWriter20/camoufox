@@ -87,7 +87,24 @@ const done = arguments[arguments.length - 1];
 """
 
 
-def frames(binary: Path, config: dict) -> dict:
+# The first window, once it has the size the identity drew.
+STARTUP = """
+const done = arguments[arguments.length - 1];
+const w = Services.wm.getMostRecentWindow("navigator:browser");
+w.setTimeout(() => {
+  const b = w.gBrowser.selectedBrowser.getBoundingClientRect();
+  done({maximized: w.windowState === w.STATE_MAXIMIZED, outer: [w.outerWidth, w.outerHeight],
+        sides: Math.round(w.outerWidth - b.width)});
+}, 6000);
+"""
+
+
+def window(width: int, height: int) -> dict:
+    return {**LINUX, "screen.width": 1920, "screen.height": 1080, "screen.availWidth": 1920,
+            "screen.availHeight": 1080, "window.outerWidth": width, "window.outerHeight": height}
+
+
+def frames(binary: Path, config: dict, script: str = JS) -> dict:
     port = free_port()
     profile = tempfile.mkdtemp(prefix="gnome-frame-")
     Path(profile, "user.js").write_text(f'user_pref("marionette.port", {port});\n'
@@ -102,7 +119,7 @@ def frames(binary: Path, config: dict) -> dict:
     try:
         m = Marionette(port)
         m.call("Marionette:SetContext", {"value": "chrome"})
-        out = m.call("WebDriver:ExecuteAsyncScript", {"script": JS, "args": []}).get("value")
+        out = m.call("WebDriver:ExecuteAsyncScript", {"script": script, "args": []}).get("value")
         m.close()
         return out
     finally:
@@ -130,6 +147,13 @@ def main() -> int:
     print(f"  a Windows identity: {windows}")
     if "error" in windows or windows["toolbar normal"] == FRAMES["toolbar normal"]:
         failures.append(f"a Windows identity: {windows}")
+    # As wide as the screen, real Linux windows are maximized and have no shadow.
+    for size, want in (((1920, 1043), {"maximized": True, "outer": [1920, 1080], "sides": 0}),
+                       ((1600, 900), {"maximized": False, "outer": [1600, 900], "sides": 52})):
+        got = frames(binary, window(*size), STARTUP)
+        print(f"  a {size[0]}x{size[1]} window on a 1920x1080 screen: {got}")
+        if got != want:
+            failures.append(f"a {size[0]}x{size[1]} window on a 1920x1080 screen: {got}, expected {want}")
     for failure in failures:
         print(f"FAIL: {failure}")
     if failures:

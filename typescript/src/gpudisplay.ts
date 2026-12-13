@@ -124,6 +124,8 @@ export interface GpuDevice {
 	kernelDriver: string;
 	/** /dev/nvidia<minor> for the NVIDIA driver, which renders through it. */
 	nvidiaNode: string | null;
+	/** The card the firmware booted on (sysfs boot_vga), the one a desktop draws with. */
+	bootVga?: boolean;
 }
 
 export function gpuVendor(gpu: GpuDevice): string {
@@ -246,6 +248,7 @@ export function enumerateGpus(root = "/"): GpuDevice[] {
 			kernelDriver,
 			nvidiaNode:
 				kernelDriver === "nvidia" ? nvidiaNode(root, pciAddress) : null,
+			bootVga: read(path.join(device, "boot_vga")) === "1",
 		});
 	}
 	return gpus.sort((a, b) =>
@@ -316,6 +319,34 @@ export function selectGpu(
 		);
 	}
 	return matched[0];
+}
+
+/**
+ * The render node a display-less headless launch draws with, or null for
+ * Mesa's software rasterizer.
+ *
+ * The card `selector` (or CAMOUFOX_GPU) names, as selectGpu reads it, or
+ * "software". Without one: the host's only GPU, or the card it booted on,
+ * which a desktop on this machine would draw with. A machine with no GPU draws
+ * in software, as it does with a display. Several GPUs and no boot card among
+ * them throws: the card is named, never guessed.
+ */
+export function headlessRenderNode(
+	selector?: string | number | null,
+	gpus?: GpuDevice[],
+): string | null {
+	const wanted = selector ?? (process.env[GPU_ENV_VAR] || null);
+	if (String(wanted).trim().toLowerCase() === "software") return null;
+	const found = gpus ?? enumerateGpus();
+	if (wanted !== null) return selectGpu(wanted, found).renderNode;
+	if (!found.length) return null;
+	if (found.length === 1) return found[0].renderNode;
+	const boot = found.filter((gpu) => gpu.bootVga);
+	if (boot.length === 1) return boot[0].renderNode;
+	throw new AmbiguousGpuSelection(
+		`headless: ${found.length} GPUs and none the boot card. Name one with gpu= or ${GPU_ENV_VAR}, ` +
+			`or gpu='software':\n${listing(found)}`,
+	);
 }
 
 /**

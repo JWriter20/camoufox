@@ -28,7 +28,7 @@ from .exceptions import (
     NonFirefoxFingerprint,
     UnknownIPLocation,
 )
-from .fingerprints import BASELINE_TASKBAR_HEIGHT, RECORDED_WINDOW_CHROME, Screen, draw_screen, place_window, screen_floor, platform_to_os, from_fpgen, from_preset, generate_fingerprint, get_random_preset, _generate_random_font_subset, font_unit_families, draw_voice_config, fix_navigator_arch, fix_hardware_concurrency, set_cpu_default, identity_salt, drop_audio_seed, identity_seed, follow_baseline_protection, clamp_screen_to_display, clamp_window_dimensions, clamp_window_position, fit_window_to_caller_screen, raise_screen_to_modern_floor, set_media_devices_defaults, set_host_ipv6_default, set_output_latency_default, set_windows_alias_load_default, set_location_setting_default, WINDOWS_11_MARKER_FONTS, OS_KEYS, OS_NAMES
+from .fingerprints import BASELINE_TASKBAR_HEIGHT, VIEWPORT_WINDOW_CHROME, Screen, draw_screen, place_window, screen_floor, platform_to_os, from_fpgen, from_preset, generate_fingerprint, get_random_preset, _generate_random_font_subset, font_unit_families, draw_voice_config, fix_navigator_arch, fix_hardware_concurrency, set_cpu_default, identity_salt, drop_audio_seed, identity_seed, follow_baseline_protection, clamp_screen_to_display, clamp_window_dimensions, clamp_window_position, fit_window_to_caller_screen, raise_screen_to_modern_floor, set_media_devices_defaults, set_host_ipv6_default, set_output_latency_default, set_windows_alias_load_default, set_location_setting_default, WINDOWS_11_MARKER_FONTS, OS_KEYS, OS_NAMES
 from . import coherence, pro
 from .geolocation import ALLOW_GEOIP, geoip_allowed, get_geolocation
 from .humanize import HumanizeSetting, humanize_config
@@ -1101,7 +1101,7 @@ def launch_geometry(from_options: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     os_key = get_target_os(config)
     size = []
-    for axis, chrome in zip(('Width', 'Height'), RECORDED_WINDOW_CHROME[os_key]):
+    for axis, chrome in zip(('Width', 'Height'), VIEWPORT_WINDOW_CHROME[os_key]):
         inner = config.get(f'window.inner{axis}')
         size.append(inner + chrome if inner else config.get(f'window.outer{axis}'))
     window = None
@@ -1158,7 +1158,7 @@ def fit_context_screen(geometry: Dict[str, Any], options: Dict[str, Any]) -> Opt
             'viewport_screen',
             viewport=_fmt(viewport or (window['width'], window['height'])),
             screen=_fmt(claimed), os=OS_NAMES[os_key],
-            chrome=_fmt(RECORDED_WINDOW_CHROME[os_key]),
+            chrome=_fmt(VIEWPORT_WINDOW_CHROME[os_key]),
             taskbar=BASELINE_TASKBAR_HEIGHT[os_key], reason=reason,
         )
 
@@ -1233,7 +1233,7 @@ def check_viewport_size(geometry: Optional[Dict[str, Any]], size: Any, reason: s
     if screen[0] < floor[0] or screen[1] < floor[1]:
         LeakWarning.warn(
             'viewport_screen', viewport=_fmt(viewport), screen=_fmt(screen), os=OS_NAMES[os_key],
-            chrome=_fmt(RECORDED_WINDOW_CHROME[os_key]), taskbar=BASELINE_TASKBAR_HEIGHT[os_key],
+            chrome=_fmt(VIEWPORT_WINDOW_CHROME[os_key]), taskbar=BASELINE_TASKBAR_HEIGHT[os_key],
             reason=reason,
         )
     if window and (viewport[0] > window['width'] or viewport[1] > window['height']):
@@ -1377,7 +1377,7 @@ def viewport_screen_bound(
     `screen` bound."""
     floors = []
     for key in _os_keys(os):
-        chrome_w, chrome_h = RECORDED_WINDOW_CHROME[key]
+        chrome_w, chrome_h = VIEWPORT_WINDOW_CHROME[key]
         outer = window or (viewport[0] + chrome_w, viewport[1] + chrome_h)
         floors.append(screen_floor(key, {'width': viewport[0], 'height': viewport[1]},
                                    {'width': outer[0], 'height': outer[1]}))
@@ -2152,7 +2152,7 @@ def launch_options(
     # After the ratio moved, which rescales every CSS size: the viewport is in
     # the pixels the page reports, so its window is placed in them too.
     if fit_viewport and window is None:
-        chrome_w, chrome_h = RECORDED_WINDOW_CHROME[target_os]
+        chrome_w, chrome_h = VIEWPORT_WINDOW_CHROME[target_os]
         place_window(config, launch_viewport[0] + chrome_w, launch_viewport[1] + chrome_h)
 
     if leased and _HELD.lease is None and pro_request.get("gpu") is not False and not block_webgl:

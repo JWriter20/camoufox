@@ -1016,6 +1016,13 @@ export class PageTarget {
       // identity's outer size for its first 5 s, so a context's viewport larger
       // than the launch window overflowed it: a page read innerHeight 700 in an
       // outerHeight 699 window, which no real window can (viewport-fits-screen.py).
+      // A window with a viewport is a normal one, as the driver sizes it. The
+      // measurement below waits for its frame to be one too.
+      if (this._window.windowState === this._window.STATE_MAXIMIZED) {
+        const normal = helper.awaitEvent(this._window, 'sizemodechange');
+        this._window.restore();
+        await normal;
+      }
       const thisChrome = [this._window.outerWidth - this._window.innerWidth,
                           this._window.outerHeight - this._window.innerHeight + toolbarTop];
       const [chromeWidth, chromeHeight] = claimedWindowChrome(thisChrome);
@@ -1860,10 +1867,11 @@ function dirPath(path) {
 
 // Camoufox: what a real browser window adds around its page, [width, height]
 // in CSS px, for the OS the identity claims (navigator.platform). Kept equal to
-// recordedWindowChrome in python/src/camoufox/launcher-constants.json, which the
-// launcher draws a screen around a viewport with; viewport-fits-screen.py
-// checks the two agree. This build's own chrome is used where it is larger, so
-// the page is never cut off by the window, and where nothing is claimed.
+// recordedWindowChrome in python/src/camoufox/launcher-constants.json. This
+// build's own chrome is used where it is larger, so the page is never cut off
+// by the window, and where nothing is claimed. On Linux that is GNOME's frame
+// and toolbars, [52, 137] (viewportWindowChrome), which the launcher draws a
+// screen around a viewport with; viewport-fits-screen.py checks that it fits.
 const RECORDED_WINDOW_CHROME = {win: [18, 130], mac: [0, 86], lin: [2, 86]};
 
 function claimedWindowChrome(thisChrome) {

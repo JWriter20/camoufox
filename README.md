@@ -486,7 +486,8 @@ the identity claim the host's OS, and does the host render on a GPU?
 A software-rendering host never claims a GPU. Firefox reads the name and the
 pixels from one GL context, so a GPU name over software pixels never happens on
 a real machine: with a broken GPU driver, Firefox reports `llvmpipe` too. To
-report a GPU, render on one with `headless="virtual-gpu"`.
+report a GPU, render on one: `headless=True` on Linux without a display does, with
+no display server.
 
 That is the default. These options override it:
 
@@ -551,6 +552,7 @@ claims the host's OS. Details are in
 | Recorded real-device presets instead of fpgen | `fingerprint_preset=True` |
 | Timezone, locale, geolocation and WebRTC IP from the proxy's exit IP | `proxy=..., geoip=True` |
 | Locale chosen by the languages spoken in the IP's region | `geoip=True` without `locale` |
+| Headless on the host's GPU, with Ubuntu GNOME's window frame, colors and fonts (Linux) | `headless=True`, `gpu=...` to name the card |
 | Headed browser on a private Xvfb display (Linux) | `headless="virtual"` |
 | Headed browser on a private Xorg display that renders on a named GPU (Linux) | `headless="virtual-gpu"` |
 | Remote Playwright server for other languages | `launch_server()`, `camoufox server` |
