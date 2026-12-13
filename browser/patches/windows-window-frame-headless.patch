@@ -1,8 +1,9 @@
 diff --git a/widget/ClaimedWindowFrame.h b/widget/ClaimedWindowFrame.h
 new file mode 100644
+index 0000000000..345834ea52
 --- /dev/null
 +++ b/widget/ClaimedWindowFrame.h
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,146 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -121,10 +122,36 @@ new file mode 100644
 +                 aDevicePixelsPerUnit));
 +}
 +
++// A Linux identity claims an Ubuntu GNOME desktop. There Firefox draws its
++// own titlebar with client-side decorations, and GTK puts the decoration's
++// shadow around the client area, inside the window rect. Stock Firefox 159 on
++// Ubuntu's GNOME session (Wayland, Yaru, scale 1), a normal window: outerWidth
++// 1332 around innerWidth 1280, mozInnerScreenX 26, and 22 CSS px above the
++// toolbox and 29 below the content (camoufox-parity's headless scenario,
++// 2026-12-12). A maximized or fullscreen window has no shadow. A window
++// without a toolbar (a pop-up) was not measured there, so it claims nothing.
++inline bool ClaimsGnomeFrame() {
++  return MaskConfig::GetSpoofedOS() == MaskConfig::SpoofedOS::Linux;
++}
++
++template <typename Margin>
++Margin ClaimedGnomeFrame(nsSizeMode aSizeMode, bool aHasToolbar,
++                         double aDevicePixelsPerUnit) {
++  if (aSizeMode != nsSizeMode_Normal || !aHasToolbar) {
++    return {};
++  }
++  const double scale =
++      MaskConfig::GetDouble("window.devicePixelRatio").value_or(1.0) /
++      aDevicePixelsPerUnit;
++  auto px = [&](int32_t aCss) { return int32_t(std::round(aCss * scale)); };
++  return Margin(px(22), px(26), px(29), px(26));
++}
++
 +}  // namespace mozilla::widget
 +
 +#endif  // mozilla_widget_ClaimedWindowFrame_h
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
+index fe49653696..52fb22833a 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -3,9 +3,8 @@
@@ -138,7 +165,7 @@ diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
  #ifdef MOZ_X11
  #  include "nsWindowX11.h"
  #endif
-@@ -886,112 +885,34 @@
+@@ -886,112 +885,34 @@ bool nsWindow::ToplevelUsesCSD() const {
    return GetGtkCSDEnv() == GtkCsd::One;
  }
  
@@ -266,9 +293,10 @@ diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
  
  // Camoufox: stock Firefox on Windows reports a drag's end (the dragend
 diff --git a/widget/headless/HeadlessLookAndFeelGTK.cpp b/widget/headless/HeadlessLookAndFeelGTK.cpp
+index d6e94f053c..136e86f4fc 100644
 --- a/widget/headless/HeadlessLookAndFeelGTK.cpp
 +++ b/widget/headless/HeadlessLookAndFeelGTK.cpp
-@@ -128,7 +128,16 @@
+@@ -128,7 +128,16 @@ nsresult HeadlessLookAndFeel::NativeGetInt(IntID aID, int32_t& aResult) {
        aResult = 1;
        break;
      case IntID::GTKCSDAvailable:
@@ -287,6 +315,7 @@ diff --git a/widget/headless/HeadlessLookAndFeelGTK.cpp b/widget/headless/Headle
      case IntID::GTKCSDMinimizeButton:
        aResult = 0;
 diff --git a/widget/headless/HeadlessWidget.cpp b/widget/headless/HeadlessWidget.cpp
+index 0979e7f0a4..f7d7bf3b34 100644
 --- a/widget/headless/HeadlessWidget.cpp
 +++ b/widget/headless/HeadlessWidget.cpp
 @@ -4,6 +4,7 @@
@@ -297,7 +326,7 @@ diff --git a/widget/headless/HeadlessWidget.cpp b/widget/headless/HeadlessWidget
  #include "ErrorList.h"
  #include "HeadlessCompositorWidget.h"
  #include "HeadlessKeyBindings.h"
-@@ -232,7 +233,32 @@
+@@ -232,7 +233,39 @@ LayoutDeviceIntPoint HeadlessWidget::WidgetToScreenOffset() {
    if (mWindowType == WindowType::Popup) {
      return mBounds.TopLeft();
    }
@@ -308,15 +337,22 @@ diff --git a/widget/headless/HeadlessWidget.cpp b/widget/headless/HeadlessWidget
 +// Camoufox: with no frame, a headless window's client area was its window
 +// rect, so a page read outerWidth == innerWidth and mozInnerScreenX ==
 +// screenX where the same identity in a real window reads the frame between
-+// them. Only a Windows identity claims a frame, as in the GTK widget.
++// them. A Windows identity claims its frame, as in the GTK widget, and a Linux
++// one the GNOME decoration's shadow.
 +LayoutDeviceIntMargin HeadlessWidget::ClientMargin(nsSizeMode aMode) const {
-+  if ((mWindowType != WindowType::TopLevel &&
-+       mWindowType != WindowType::Dialog) ||
-+      !ClaimsWindowsFrame()) {
++  if (mWindowType != WindowType::TopLevel &&
++      mWindowType != WindowType::Dialog) {
 +    return {};
 +  }
-+  return ClaimedWindowsFrame<LayoutDeviceIntMargin>(
-+      aMode, WindowHasToolbar(mWidgetListener), 1.0);
++  if (ClaimsWindowsFrame()) {
++    return ClaimedWindowsFrame<LayoutDeviceIntMargin>(
++        aMode, WindowHasToolbar(mWidgetListener), 1.0);
++  }
++  if (ClaimsGnomeFrame()) {
++    return ClaimedGnomeFrame<LayoutDeviceIntMargin>(
++        aMode, WindowHasToolbar(mWidgetListener), 1.0);
++  }
++  return {};
 +}
 +
 +LayoutDeviceIntRect HeadlessWidget::GetClientBounds() {
@@ -331,7 +367,7 @@ diff --git a/widget/headless/HeadlessWidget.cpp b/widget/headless/HeadlessWidget
  }
  
  WindowRenderer* HeadlessWidget::GetWindowRenderer() {
-@@ -253,16 +279,24 @@
+@@ -253,16 +286,24 @@ void HeadlessWidget::Resize(const DesktopSize& aSize, bool aRepaint) {
  void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,
                                      bool aRepaint) {
    ConstrainSize(&aWidth, &aHeight);
@@ -359,7 +395,7 @@ diff --git a/widget/headless/HeadlessWidget.cpp b/widget/headless/HeadlessWidget
    }
  }
  
-@@ -316,11 +350,15 @@
+@@ -316,11 +357,15 @@ void HeadlessWidget::ApplySizeModeSideEffects() {
      case nsSizeMode_Maximized: {
        nsCOMPtr<nsIScreen> screen = GetWidgetScreen();
        if (screen) {
@@ -379,9 +415,10 @@ diff --git a/widget/headless/HeadlessWidget.cpp b/widget/headless/HeadlessWidget
        }
        break;
 diff --git a/widget/headless/HeadlessWidget.h b/widget/headless/HeadlessWidget.h
+index b9f4166887..ae9246f6dc 100644
 --- a/widget/headless/HeadlessWidget.h
 +++ b/widget/headless/HeadlessWidget.h
-@@ -69,6 +69,11 @@
+@@ -69,6 +69,11 @@ class HeadlessWidget final : public nsIWidget {
    bool IsEnabled() const override;
    void SetFocus(Raise, mozilla::dom::CallerType aCallerType) override;
    LayoutDeviceIntRect GetBounds() override { return mBounds; }
@@ -393,7 +430,7 @@ diff --git a/widget/headless/HeadlessWidget.h b/widget/headless/HeadlessWidget.h
    void Invalidate(const LayoutDeviceIntRect& aRect) override {
      // TODO: see if we need to do anything here.
    }
-@@ -149,6 +154,10 @@
+@@ -149,6 +154,10 @@ class HeadlessWidget final : public nsIWidget {
    // across size mode changes, so we must track it to emulate.
    LayoutDeviceIntRect mRestoreBounds;
    LayoutDeviceIntRect mBounds;
