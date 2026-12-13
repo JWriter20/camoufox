@@ -42,7 +42,9 @@ def main() -> int:
 
     failures = []
     with Camoufox(executable_path=str(resolve_binary()), headless="virtual", os="windows",
-                  fonts=list(FAMILIES), firefox_user_prefs=PREFS) as browser:
+                  fonts=list(FAMILIES), firefox_user_prefs=PREFS,
+                  # Otherwise no two reads of a canvas agree on an identity of another OS.
+                  canvas_noise=False, i_know_what_im_doing=True) as browser:
         page = browser.new_page()
         page.set_content("<body></body>")
         for family in FAMILIES:
