@@ -136,7 +136,9 @@ async def custom_session(seed, humanize_extra=None, trace=None):
     move, keys, scroll, planned = reference_engines(log)
     humanize = {"mouse": custom(move), "keyboard": custom(keys), "scroll": custom(scroll), "seed": seed}
     humanize.update(humanize_extra or {})
-    kwargs = dict(headless=True, os="linux", humanize=humanize)
+    # One display scale for every session: a seed replays the input, not the identity, and one Linux
+    # identity in twenty has a fractional scale, where a scroll ends on a fraction of a CSS pixel.
+    kwargs = dict(headless=True, os="linux", humanize=humanize, config={"window.devicePixelRatio": 1})
     if EXECUTABLE_PATH:
         kwargs["executable_path"] = EXECUTABLE_PATH
     if trace:

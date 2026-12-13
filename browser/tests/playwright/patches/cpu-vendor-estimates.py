@@ -48,7 +48,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import launch_kwargs  # noqa: E402
+from helpers import hidden_display, launch_kwargs  # noqa: E402
 
 EXPECTED = {
     "intel": {
@@ -120,7 +120,7 @@ def host_vendor() -> str:
 def render(**kwargs) -> dict:
     from camoufox.sync_api import Camoufox
 
-    with Camoufox(**launch_kwargs(os="linux", **kwargs)) as browser:
+    with Camoufox(**launch_kwargs(os="linux", headless=False, **kwargs)) as browser:
         page = browser.new_page()
         # WebCodecs needs a secure context; about:blank is not one.
         page.route(PAGE, lambda route: route.fulfill(body="<p>x</p>", content_type="text/html"))
@@ -155,7 +155,7 @@ def probe(**kwargs) -> dict:
         else:
             route.fulfill(status=404)
 
-    with Camoufox(**launch_kwargs(os="linux", **kwargs)) as browser:
+    with Camoufox(**launch_kwargs(os="linux", headless=False, **kwargs)) as browser:
         page = browser.new_page()
         page.route(PAGE + "**", serve)
         with page.expect_request(lambda r: r.method == "POST", timeout=240_000) as posted:
@@ -169,6 +169,13 @@ def main() -> int:
         print(f"FAIL: needs an Intel or AMD x86-64 host, not {platform.machine()} {platform.processor()!r}")
         return 1
 
+    # On a virtual display the GPU is llvmpipe, which any CPU can sit beside. Headless claims the host's
+    # card, and a card that is part of a CPU (AMD's) contradicts the other vendors.
+    with hidden_display():
+        return check(host)
+
+
+def check(host: str) -> int:
     seen = {v: render(cpu={"manufacturer": v}) for v in EXPECTED}
     failures = []
     for vendor, got in seen.items():
@@ -179,9 +186,7 @@ def main() -> int:
 
     expected = arm64_keys()
     expected_errors = {k for k in stock(STOCK_ARM64) if k.endswith(".error")}
-    # Headless, Firefox names a software renderer "GeForce GTX 980", which no ARM
-    # machine has; under a display (Xvfb in CI) it reports llvmpipe.
-    got = probe(cpu={"arch": "arm"}, headless=False)
+    got = probe(cpu={"arch": "arm"})
     # A step that throws stops drawing from the page's shared random stream, so
     # every later key would differ for a reason that is not the CPU.
     errors = {k: v for k, v in got.items() if k.endswith(".error") and k not in expected_errors}

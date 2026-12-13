@@ -101,6 +101,7 @@ const {move, keys, scroll} = referenceEngines(log);
 const options = {
   headless: true,
   os: 'linux',
+  config: {'window.devicePixelRatio': 1},
   humanize: {mouse: custom(move), keyboard: custom(keys), scroll: custom(scroll), seed: BigInt(seed)},
 };
 if (executablePath)
