@@ -154,7 +154,7 @@ index 1e341521d8..d658aa6272 100644
    void Alert(nsIPrincipal& aSubjectPrincipal, mozilla::ErrorResult& aError);
    void Alert(const nsAString& aMessage, nsIPrincipal& aSubjectPrincipal,
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
-index 097d202297..2bac9e1a0a 100644
+index 097d202297..6b3bc15046 100644
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
 @@ -3,6 +3,12 @@
@@ -204,7 +204,7 @@ index 097d202297..2bac9e1a0a 100644
    result.mAlpha.Construct(options.alpha);
    result.mDepth = options.depth;
    result.mStencil = options.stencil;
-@@ -2179,6 +2205,176 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+@@ -2179,6 +2205,185 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
    const auto& state = State();
  
    // -
@@ -221,6 +221,12 @@ index 097d202297..2bac9e1a0a 100644
 +  // ALPHA_BITS 8 on an {alpha: false} context, DRAW_BUFFER0 after
 +  // drawBuffers) and returned UNMASKED_RENDERER_WEBGL without the extension,
 +  // where stock returns null with INVALID_ENUM.
++  // Read over and over, a limit stock keeps client-side costs a few ns there,
++  // and a page can time that: it must not pay for the lookups below again.
++  if (pname == mLastLocalLimit && pname) {
++    retval.set(JS::NumberValue(mLastLocalLimitValue));
++    return;
++  }
 +  const int slot = [&]() -> int {
 +    switch (pname) {
 +      case LOCAL_GL_MAX_TEXTURE_SIZE: return 0;
@@ -339,6 +345,9 @@ index 097d202297..2bac9e1a0a 100644
 +      case SpoofedParamKind::Number:
 +        if (cached.stockFetches) {
 +          (void)GetNumber(pname);
++        } else {
++          mLastLocalLimit = pname;
++          mLastLocalLimitValue = cached.value;
 +        }
 +        retval.set(JS::NumberValue(cached.value));
 +        return;
@@ -381,7 +390,7 @@ index 097d202297..2bac9e1a0a 100644
  
    const auto fnSetRetval_Buffer = [&](const GLenum target) {
      const auto buffer = *MaybeFind(state.mBoundBufferByTarget, target);
-@@ -2288,13 +2484,19 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+@@ -2288,13 +2493,19 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
        return;
  
      case LOCAL_GL_ALIASED_POINT_SIZE_RANGE:
@@ -405,7 +414,7 @@ index 097d202297..2bac9e1a0a 100644
        return;
  
      // 4 floats
-@@ -2310,7 +2512,11 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+@@ -2310,7 +2521,11 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
      case LOCAL_GL_MAX_VIEWPORT_DIMS: {
        auto maxViewportDim = BitwiseCast<int32_t>(limits.maxViewportDim);
        const auto dims = std::array<int32_t, 2>{maxViewportDim, maxViewportDim};
@@ -418,7 +427,7 @@ index 097d202297..2bac9e1a0a 100644
        return;
      }
  
-@@ -2438,6 +2644,31 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+@@ -2438,6 +2653,31 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
    // -
  
    if (!debug) {
@@ -450,7 +459,7 @@ index 097d202297..2bac9e1a0a 100644
      const auto GetUnmaskedRenderer = [&]() {
        const auto prefLock = StaticPrefs::webgl_override_unmasked_renderer();
        if (!prefLock->IsEmpty()) {
-@@ -2470,10 +2701,14 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+@@ -2470,10 +2710,14 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
            allowRenderer = false;
          }
          if (allowRenderer) {
@@ -465,7 +474,7 @@ index 097d202297..2bac9e1a0a 100644
          }
          if (!ret) {
            ret = Some(std::string{"Mozilla"});
-@@ -2514,6 +2749,9 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+@@ -2514,6 +2758,9 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
                if (ret && StaticPrefs::webgl_sanitize_unmasked_renderer()) {
                  ret = Some(webgl::SanitizeRenderer(*ret));
                }
@@ -475,7 +484,7 @@ index 097d202297..2bac9e1a0a 100644
              }
              break;
  
-@@ -2543,10 +2781,13 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+@@ -2543,10 +2790,13 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
                ret = Some("Mozilla"_ns);
              } else {
                ret = GetUnmaskedVendor();
@@ -491,7 +500,7 @@ index 097d202297..2bac9e1a0a 100644
              }
              break;
  
-@@ -3020,6 +3261,24 @@ ClientWebGLContext::GetShaderPrecisionFormat(const GLenum shadertype,
+@@ -3020,6 +3270,24 @@ ClientWebGLContext::GetShaderPrecisionFormat(const GLenum shadertype,
      return nullptr;
    }
  
@@ -516,7 +525,7 @@ index 097d202297..2bac9e1a0a 100644
    const auto& shaderPrecisions = *notLost->info.shaderPrecisions;
    const auto args =
        webgl::GetShaderPrecisionFormatArgs{shadertype, precisiontype};
-@@ -6409,6 +6668,24 @@ bool ClientWebGLContext::IsSupported(const WebGLExtensionID ext,
+@@ -6409,6 +6677,24 @@ bool ClientWebGLContext::IsSupported(const WebGLExtensionID ext,
      return false;
    }
  
@@ -541,7 +550,7 @@ index 097d202297..2bac9e1a0a 100644
    const auto& limits = Limits();
    return limits.supportedExtensions[ext];
  }
-@@ -6423,6 +6700,7 @@ void ClientWebGLContext::GetSupportedExtensions(
+@@ -6423,6 +6709,7 @@ void ClientWebGLContext::GetSupportedExtensions(
    }
  
    auto& retarr = retval.SetValue();
@@ -550,10 +559,10 @@ index 097d202297..2bac9e1a0a 100644
      if (!IsSupported(i, callerType)) continue;
  
 diff --git a/dom/canvas/ClientWebGLContext.h b/dom/canvas/ClientWebGLContext.h
-index 6996d25296..d0ce6c17b8 100644
+index 6996d25296..8fde3c6268 100644
 --- a/dom/canvas/ClientWebGLContext.h
 +++ b/dom/canvas/ClientWebGLContext.h
-@@ -1089,6 +1089,24 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
+@@ -1089,6 +1089,27 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
    void GetContextAttributes(dom::Nullable<dom::WebGLContextAttributes>& retval);
  
   private:
@@ -574,6 +583,9 @@ index 6996d25296..d0ce6c17b8 100644
 +    bool stockFetches = false;
 +  };
 +  mutable std::array<SpoofedParam, 64> mSpoofedParams{};
++  // The last spoofed limit answered that stock keeps client-side.
++  mutable GLenum mLastLocalLimit = 0;
++  mutable double mLastLocalLimitValue = 0;
 +
    webgl::SwapChainOptions PrepareAsyncSwapChainOptions(
        WebGLFramebufferJS* fb, bool webvr,
