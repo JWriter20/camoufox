@@ -116,6 +116,10 @@ nothing writes a fallback copy under context 0.
   Its JS half is in `additions/juggler` (`MouseDispatch.sendQueuedMove`,
   `PageHandler.beforeDispatch`), and either half without the other wedges
   every move until the ack deadline.
+- `juggler-input-hit-test.patch` edits `nsContentUtils::SynthesizeMouseEvent`
+  where `playwright/0-playwright.patch` sets `mJugglerEventId`. Its JS half is
+  `MouseDispatch.sendAcked`, which takes id 0 for an event the compositor kept.
+- `debugger-script-load-group.patch` stands alone.
 - `drag-source-events.patch` extends the drag branch that
   `playwright/0-playwright.patch` adds to `nsContentUtils::SynthesizeMouseEvent`.
 - `isolated-world-global-order.patch` stands alone. It recognises Juggler as

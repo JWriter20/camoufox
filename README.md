@@ -510,6 +510,7 @@ claims the host's OS. Details are in
 | `fill` and `keyboard.insert_text` paste the text: the paste shortcut and Firefox's own paste, without the system clipboard | Juggler |
 | Screenshots leave the page's DOM alone (no caret-hiding style writes) | Launcher |
 | `fill` clicks a text field without focus first, as a person does | Launcher |
+| Mouse events reach the process of the frame under the pointer, cross-site iframes included | `juggler-input-hit-test` patch |
 | Mouse moves coalesce per frame as a real mouse's do | Juggler, `input-coalescing-parity` patch |
 | A drag fires `drag` at its source with each motion, as GTK does | Juggler, `drag-source-events` patch |
 | Driver calls define no interfaces on the page's window | `isolated-world-global-order` patch |
@@ -517,7 +518,7 @@ claims the host's OS. Details are in
 | Headless reports a fine pointer, like a desktop | `force-default-pointer` patch |
 | A headless window has the frame, toolbar height and screen of a window on a desktop: a Windows identity's resize border and caption, a Linux identity's GNOME shadow and titlebar, and pop-ups and maximized windows fitted to the claimed screen's work area instead of headless Firefox's fixed 1366x768 | `windows-window-frame-headless`, `headless-claimed-screen` patches |
 | An identity of another OS reports the light color scheme in a window and headless alike (the claimed OS's out-of-the-box setting; `color_scheme=` or `ui.systemUsesDarkTheme` overrides it). On its own OS the browser follows the desktop | Launcher |
-| Juggler's debugger leaves no side effects content can observe | `debugger-invisible-to-content` patch |
+| Juggler's debugger leaves no side effects content can observe, and its scripts are not among the page's requests | `debugger-invisible-to-content`, `debugger-script-load-group` patches |
 | Per-context fingerprint setters are gone before page script runs | `window-setter-seal` patch |
 | Popup blocker on, as in stock Firefox | `popup-blocker-parity` patch |
 | On X11, a pointer-locked window partly off the top or left of the screen keeps running (stock Firefox can crash: the X server refuses the cursor barrier and GDK aborts) | `pointer-lock-offscreen` patch |
