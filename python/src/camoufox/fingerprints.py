@@ -914,6 +914,12 @@ BASELINE_MULTI_TOUCH_POINTS: int = LAUNCHER_CONSTANTS['baselineMultiTouchPoints'
 # tests/test_viewport_fit.py derives these from the model again.
 RECORDED_WINDOW_CHROME: Dict[str, List[int]] = LAUNCHER_CONSTANTS['recordedWindowChrome']
 
+# The same for the window a viewport gets, which is never maximized. On GNOME a
+# normal window has a 26 px shadow at its sides, 23 above and 29 below, and
+# outerWidth/outerHeight count it; most recorded Linux windows are maximized
+# and have none.
+VIEWPORT_WINDOW_CHROME: Dict[str, List[int]] = LAUNCHER_CONSTANTS['viewportWindowChrome']
+
 
 def screen_floor(
     os_key: str,
@@ -930,7 +936,7 @@ def screen_floor(
     """
     width = height = 0
     if viewport:
-        chrome_w, chrome_h = RECORDED_WINDOW_CHROME[os_key]
+        chrome_w, chrome_h = VIEWPORT_WINDOW_CHROME[os_key]
         width, height = viewport['width'] + chrome_w, viewport['height'] + chrome_h
     if window:
         width = max(width, max(0, window.get('x') or 0) + window['width'])
@@ -1575,6 +1581,26 @@ def _app_version_from_user_agent(user_agent: str) -> Optional[str]:
     return f"5.0 ({'; '.join(kept)})" if kept else None
 
 
+_LINUX_UA_WITHOUT_DISTRO = re.compile(r'^(Mozilla/5\.0 \(X11; )(Linux [^;)]+; rv:)')
+
+
+def _ubuntu_user_agent(config: Dict[str, Any]) -> None:
+    """Present a drawn Linux identity as Ubuntu's Firefox: "X11; Ubuntu; Linux x86_64".
+
+    Ubuntu's own Firefox (the snap, 158.0.1) sends the distro token; Mozilla's
+    tarball sends none, and neither does nearly every automated Linux Firefox.
+    Akamai (marriott.com) answered the token-less UA with a sensor challenge and
+    then 403 from a residential IP where Ubuntu's Firefox, same version and a
+    fresh profile, got the page; the request headers differed in nothing else.
+    Ubuntu's appVersion is "5.0 (X11; Ubuntu)", which _set_app_version derives
+    from this UA. Only generated identities pass through here: a userAgent the
+    caller sets is never rewritten.
+    """
+    ua = config.get('navigator.userAgent')
+    if ua:
+        config['navigator.userAgent'] = _LINUX_UA_WITHOUT_DISTRO.sub(r'\1Ubuntu; \2', ua)
+
+
 def _set_app_version(config: Dict[str, Any]) -> None:
     """Set navigator.appVersion the way Firefox computes it: from the userAgent.
 
@@ -1617,6 +1643,7 @@ def from_preset(preset: Dict, ff_version: Optional[str] = None, salt: Optional[i
     oscpu = nav.get('oscpu') or (oscpu_for_platform(nav['platform']) if nav.get('platform') else None)
     if oscpu:
         config['navigator.oscpu'] = oscpu
+    _ubuntu_user_agent(config)
     _set_app_version(config)
     if 'maxTouchPoints' in nav:
         config['navigator.maxTouchPoints'] = nav['maxTouchPoints']
@@ -1961,7 +1988,7 @@ def generate_context_fingerprint(
     if dpr and not all(inner) and all(avail):
         # A preset records its screen but no window: a maximised one, the
         # available screen less the recorded chrome of the OS it claims.
-        chrome_w, chrome_h = RECORDED_WINDOW_CHROME[
+        chrome_w, chrome_h = VIEWPORT_WINDOW_CHROME[
             OS_KEYS[platform_to_os(config.get('navigator.platform', ''))]
         ]
         inner = (avail[0] - chrome_w, avail[1] - chrome_h)
@@ -2068,6 +2095,7 @@ def from_fpgen(fingerprint: Dict[str, Any], ff_version: Optional[str] = None) ->
         ff_version=ff_version,
     )
     handle_screenXY(camoufox_data, fingerprint)
+    _ubuntu_user_agent(camoufox_data)
     _set_app_version(camoufox_data)
 
     return camoufox_data

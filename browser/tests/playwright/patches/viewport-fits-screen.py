@@ -73,9 +73,8 @@ def check(os_name: str, binary) -> list:
     from camoufox.fingerprints import Screen
     from camoufox.sync_api import Camoufox, NewContext
 
-    # The recorded chrome a window has around its page (launcher-constants.json
-    # recordedWindowChrome); a launcher from before it has none, and fails below.
-    recorded_chrome = getattr(fingerprints, "RECORDED_WINDOW_CHROME", {"win": [18, 130], "mac": [0, 86], "lin": [2, 86]})
+    # The chrome a window has around its viewport (launcher-constants.json).
+    recorded_chrome = fingerprints.VIEWPORT_WINDOW_CHROME
 
     seen = {}
     with warnings.catch_warnings(record=True) as caught:

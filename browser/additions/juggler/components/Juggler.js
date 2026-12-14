@@ -18,19 +18,12 @@ const Cc = Components.classes;
 const Ci = Components.interfaces;
 
 // Camoufox: everything Juggler changes in a page is installed only once a
-// driver is attached (-juggler-pipe). Its frame actor turns off every
-// top-level docShell's bfcache.
+// driver is attached (-juggler-pipe).
 // focusmanager.testmode belongs to the driver too: it keeps a window that
 // loses focus to another window or a native dialog from being lowered, which a
 // page reads as the missing blur (stock's default is false).
 function installDriverOverrides() {
   Services.prefs.getDefaultBranch("").setBoolPref("focusmanager.testmode", true);
-  // Juggler follows frames within one content process: keep cross-site iframes in their
-  // parent's process. A browser nobody drives keeps Firefox's isolation, which a page can tell.
-  Services.prefs.getDefaultBranch("").setIntPref("fission.webContentIsolationStrategy", 0);
-  // Juggler cannot report a page restored from bfcache, so a driven browser keeps none
-  // (this alone disables it; docShell.disallowBFCache does not under SHIP).
-  Services.prefs.getDefaultBranch("").setBoolPref("fission.bfcacheInParent", false);
   // A driver's first page is about:blank, its URL on the command line: a headed
   // launch otherwise opens the home page instead. No page can read this pref.
   Services.prefs.getDefaultBranch("").setIntPref("browser.startup.page", 0);
@@ -48,7 +41,6 @@ function installDriverOverrides() {
         // first script runs, as it never is in a browser nobody drives.
         observers: ['content-document-global-created'],
         events: {
-          DOMContentLoaded: {},
           DOMWillOpenModalDialog: {},
           DOMModalDialogClosed: {},
         },

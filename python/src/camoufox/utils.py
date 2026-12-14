@@ -28,7 +28,7 @@ from .exceptions import (
     NonFirefoxFingerprint,
     UnknownIPLocation,
 )
-from .fingerprints import BASELINE_TASKBAR_HEIGHT, RECORDED_WINDOW_CHROME, Screen, draw_screen, place_window, screen_floor, platform_to_os, from_fpgen, from_preset, generate_fingerprint, get_random_preset, _generate_random_font_subset, font_unit_families, draw_voice_config, fix_navigator_arch, fix_hardware_concurrency, set_cpu_default, identity_salt, drop_audio_seed, identity_seed, follow_baseline_protection, clamp_screen_to_display, clamp_window_dimensions, clamp_window_position, fit_window_to_caller_screen, raise_screen_to_modern_floor, set_media_devices_defaults, set_host_ipv6_default, set_output_latency_default, set_windows_alias_load_default, set_location_setting_default, WINDOWS_11_MARKER_FONTS, OS_KEYS, OS_NAMES
+from .fingerprints import BASELINE_TASKBAR_HEIGHT, VIEWPORT_WINDOW_CHROME, Screen, draw_screen, place_window, screen_floor, platform_to_os, from_fpgen, from_preset, generate_fingerprint, get_random_preset, _generate_random_font_subset, font_unit_families, draw_voice_config, fix_navigator_arch, fix_hardware_concurrency, set_cpu_default, identity_salt, drop_audio_seed, identity_seed, follow_baseline_protection, clamp_screen_to_display, clamp_window_dimensions, clamp_window_position, fit_window_to_caller_screen, raise_screen_to_modern_floor, set_media_devices_defaults, set_host_ipv6_default, set_output_latency_default, set_windows_alias_load_default, set_location_setting_default, WINDOWS_11_MARKER_FONTS, OS_KEYS, OS_NAMES
 from . import coherence, pro
 from .geolocation import ALLOW_GEOIP, geoip_allowed, get_geolocation
 from .humanize import HumanizeSetting, normalize as normalize_humanize
@@ -52,7 +52,14 @@ from .pkgman import (
     selected_launch_path,
     warn_if_package_outdated,
 )
-from .gpudisplay import GPU_PREFS, GpuDisplay, async_prove_gpu, prove_gpu, select_gpu
+from .gpudisplay import (
+    GPU_PREFS,
+    GpuDisplay,
+    async_prove_gpu,
+    headless_render_node,
+    prove_gpu,
+    select_gpu,
+)
 from .virtdisplay import VirtualDisplay
 from platformdirs import user_cache_dir
 from ._warnings import WARNINGS_DATA, FallbackWarning, LeakWarning, _warn_from_caller
@@ -96,6 +103,9 @@ WINDOWS_UI_COLORS: Dict[str, str] = LAUNCHER_CONSTANTS['windowsUiColors']
 # Windows-only machinery (DirectComposition, ClearType, WMF) does nothing in a
 # Linux build and is left out.
 WINDOWS_BEHAVIOUR_PREFS: Dict[str, Any] = LAUNCHER_CONSTANTS['windowsBehaviourPrefs']
+
+# The look-and-feel prefs a headless Linux identity reads (launch_options).
+HEADLESS_DESKTOP: Dict[str, Any] = orjson.loads((Path(__file__).parent / 'headless-desktop.json').read_bytes())
 
 
 def _physical_scale(config: Dict[str, Any], prefs: Optional[Dict[str, Any]] = None) -> float:
@@ -255,6 +265,29 @@ def _generate_fontconfig(
             f.write(conf_content)
 
     return runtime_conf
+
+
+# The camoufox.cfg pref a build with native headless rendering sets.
+_NATIVE_HEADLESS_PREF = 'layers.gpu-process.allow-headless'
+
+
+def warn_if_virtual_display_deprecated(
+    display: Optional[VirtualDisplay], options: Dict[str, Any]
+) -> None:
+    """Point a headless='virtual' or 'virtual-gpu' launch to headless=True.
+
+    `display` is the one start_virtual_display() started, so a caller's own X
+    display (virtual_display=) never warns. Nor does a build whose headless mode
+    can still be told from a window: there the display is the better choice."""
+    path = options.get('executable_path')
+    if display is None or not path:
+        return
+    try:
+        cfg = build_file(path, 'camoufox.cfg').read_text(encoding='utf-8')
+    except OSError:
+        return
+    if f'defaultPref("{_NATIVE_HEADLESS_PREF}", true)' in cfg:
+        _warn_from_caller(WARNINGS_DATA['virtual_display_deprecated'], FutureWarning)
 
 
 def warn_if_executable_predates_playwright(path: Optional[Path]) -> None:
@@ -1160,7 +1193,7 @@ def launch_geometry(from_options: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     os_key = get_target_os(config)
     size = []
-    for axis, chrome in zip(('Width', 'Height'), RECORDED_WINDOW_CHROME[os_key]):
+    for axis, chrome in zip(('Width', 'Height'), VIEWPORT_WINDOW_CHROME[os_key]):
         inner = config.get(f'window.inner{axis}')
         size.append(inner + chrome if inner else config.get(f'window.outer{axis}'))
     window = None
@@ -1217,7 +1250,7 @@ def fit_context_screen(geometry: Dict[str, Any], options: Dict[str, Any]) -> Opt
             'viewport_screen',
             viewport=_fmt(viewport or (window['width'], window['height'])),
             screen=_fmt(claimed), os=OS_NAMES[os_key],
-            chrome=_fmt(RECORDED_WINDOW_CHROME[os_key]),
+            chrome=_fmt(VIEWPORT_WINDOW_CHROME[os_key]),
             taskbar=BASELINE_TASKBAR_HEIGHT[os_key], reason=reason,
         )
 
@@ -1292,7 +1325,7 @@ def check_viewport_size(geometry: Optional[Dict[str, Any]], size: Any, reason: s
     if screen[0] < floor[0] or screen[1] < floor[1]:
         LeakWarning.warn(
             'viewport_screen', viewport=_fmt(viewport), screen=_fmt(screen), os=OS_NAMES[os_key],
-            chrome=_fmt(RECORDED_WINDOW_CHROME[os_key]), taskbar=BASELINE_TASKBAR_HEIGHT[os_key],
+            chrome=_fmt(VIEWPORT_WINDOW_CHROME[os_key]), taskbar=BASELINE_TASKBAR_HEIGHT[os_key],
             reason=reason,
         )
     if window and (viewport[0] > window['width'] or viewport[1] > window['height']):
@@ -1347,25 +1380,25 @@ def attach_context_defaults(browser: Any, no_viewport_default: bool, geometry: O
 def plan_rendering(
     target_os: str,
     canvas_noise: Optional[bool],
-    named_gpu: bool,
+    named_gpu: Optional[Gpu],
     webgl_disabled: bool,
     probe: Callable[[], Optional[Gpu]],
 ) -> Tuple[bool, Optional[Gpu]]:
     """Whether the canvas is covered, and the host GPU the identity claims.
 
     The canvas renders on the host, so the identity claims what Firefox reports
-    there when it can: on the host's OS, with no GPU named, a GPU or software
-    renderer fpgen has recorded there. With WebGL off no GPU is claimed. Any
-    other identity contradicts the pixels, so the canvas is covered unless the
-    caller chose canvas_noise=False.
+    there when it can: on the host's OS, a GPU or software renderer fpgen has
+    recorded there, with no GPU named or that same one named. With WebGL off no
+    GPU is claimed. Any other identity contradicts the pixels, so the canvas is
+    covered unless the caller chose canvas_noise=False.
     """
     if canvas_noise:
         return True, None
-    if target_os == _host_os_key() and not named_gpu:
+    if target_os == _host_os_key():
         host = None if webgl_disabled else probe()
-        if host is None:
+        if host is None and named_gpu is None:
             return False, None
-        if host in firefox_gpus(target_os):
+        if host in firefox_gpus(target_os) and named_gpu in (None, host):
             return False, host
     return canvas_noise is None, None
 
@@ -1384,7 +1417,7 @@ def host_identity(from_options: Dict[str, Any], canvas_noise: Optional[bool]) ->
     # Without the placeholder, the launch claimed the host's OS and no named GPU.
     host_os = _host_os_key()
     covered, gpu = plan_rendering(
-        host_os, None, False, bool(prefs.get('webgl.disabled')),
+        host_os, None, None, bool(prefs.get('webgl.disabled')),
         lambda: host_gpu(from_options['executable_path'], from_options['headless'], from_options['env'], prefs),
     )
     return None if covered else (host_os, gpu)
@@ -1436,7 +1469,7 @@ def viewport_screen_bound(
     `screen` bound."""
     floors = []
     for key in _os_keys(os):
-        chrome_w, chrome_h = RECORDED_WINDOW_CHROME[key]
+        chrome_w, chrome_h = VIEWPORT_WINDOW_CHROME[key]
         outer = window or (viewport[0] + chrome_w, viewport[1] + chrome_h)
         floors.append(screen_floor(key, {'width': viewport[0], 'height': viewport[1]},
                                    {'width': outer[0], 'height': outer[1]}))
@@ -1539,23 +1572,59 @@ def new_context_options(
     return opts
 
 
+# The DRM render node a headless launch draws with on Linux;
+# the browser's glxtest and GfxInfo read it. Unset: Mesa's software rasterizer.
+HEADLESS_RENDER_NODE_ENV = 'CAMOU_HEADLESS_RENDER_NODE'
+
+
+def _headless_gpu_env(headless: Any, env: Dict[str, Any], gpu: Any = None) -> None:
+    """Name in `env` the GPU a headless=True launch on Linux draws with, as a
+    desktop does: the card gpu= names, else CAMOUFOX_GPU's or the host's only
+    or boot GPU (headless_render_node). A node already named is kept.
+
+    The desktop's display is taken out: headless Firefox would draw through it,
+    in software and not at all where it refuses the connection (an ssh shell's
+    DISPLAY), so a page would see another browser than on a server."""
+    if not (headless is True and _host_os_key() == 'lin'):
+        return
+    env.pop('DISPLAY', None)
+    env.pop('WAYLAND_DISPLAY', None)
+    if HEADLESS_RENDER_NODE_ENV not in env:
+        node = headless_render_node(gpu)
+        if node:
+            env[HEADLESS_RENDER_NODE_ENV] = node
+
+
 def start_virtual_display(
     headless: Any, debug: Optional[bool], kwargs: Dict[str, Any]
 ) -> Tuple[Optional[VirtualDisplay], Any]:
-    """Start the display headless='virtual' or 'virtual-gpu' asks for.
+    """Start the display headless='virtual' or 'virtual-gpu' asks for, or pick
+    the GPU a headless=True launch on Linux draws with.
 
     Pops the display's own options from `kwargs` and points the launch at the
     display. Returns the display, or None, and the headless value to launch with.
     """
     gpu = kwargs.pop('gpu', None)
     require_gpu = kwargs.pop('require_gpu', None)
+    env = environ if kwargs.get('env') is None else kwargs['env']
+    if headless is True and _host_os_key() == 'lin':
+        if require_gpu is not None:
+            raise ValueError("require_gpu applies to headless='virtual-gpu' only")
+        picked = dict(env)
+        _headless_gpu_env(headless, picked, gpu)
+        if picked != dict(env):
+            kwargs['env'] = picked
+        return None, headless
     if headless == 'virtual-gpu':
         display: VirtualDisplay = GpuDisplay(
             select_gpu(gpu), debug=bool(debug), require_gpu=require_gpu is not False
         )
         kwargs['firefox_user_prefs'] = {**GPU_PREFS, **(kwargs.get('firefox_user_prefs') or {})}
     elif gpu is not None or require_gpu is not None:
-        raise ValueError("gpu and require_gpu apply to headless='virtual-gpu' only")
+        raise ValueError(
+            "gpu applies to headless='virtual-gpu' and headless=True on Linux; "
+            "require_gpu to headless='virtual-gpu' only"
+        )
     elif headless == 'virtual':
         display = VirtualDisplay(debug=debug)
     else:
@@ -1923,6 +1992,9 @@ def launch_options(
     # mappings supplied by callers. In particular, DISPLAY must not outlive the
     # virtual display that owns it.
     env = dict(environ) if env is None else dict(env)
+    # Here and not only in NewBrowser, so a caller that launches with these
+    # options itself (Playwright's launch(), a Pro lease) gets the same GPU.
+    _headless_gpu_env(headless, env)
     # CAMOUFOX_EXECUTABLE_PATH points every launch at a specific build without
     # threading the path through each call site; the CI runners set it for the
     # browser/tests/playwright/patches guards, which construct AsyncCamoufox directly.
@@ -2187,7 +2259,7 @@ def launch_options(
     # After the ratio moved, which rescales every CSS size: the viewport is in
     # the pixels the page reports, so its window is placed in them too.
     if fit_viewport and window is None:
-        chrome_w, chrome_h = RECORDED_WINDOW_CHROME[target_os]
+        chrome_w, chrome_h = VIEWPORT_WINDOW_CHROME[target_os]
         place_window(config, launch_viewport[0] + chrome_w, launch_viewport[1] + chrome_h)
 
     if leased and _HELD.lease is None and pro_request.get("gpu") is not False and not block_webgl:
@@ -2398,6 +2470,15 @@ def launch_options(
         firefox_user_prefs.setdefault('ui.useOverlayScrollbars', 1 if windows_11 else 0)
     else:
         firefox_user_prefs.setdefault('ui.useOverlayScrollbars', 1)
+
+    # Headless Firefox on Linux has no GTK: its look-and-feel is a table of
+    # stand-ins (system colors, system fonts, drag threshold, scrollbar
+    # behaviour) a page reads. A ui.* pref comes before that table, so headless
+    # reads what stock reads on the desktop a Linux identity claims
+    # (headless-desktop.json). Headed, GTK gives the desktop's own values.
+    if headless is True and target_os == 'lin' and _host_os_key() == 'lin':
+        for pref, value in HEADLESS_DESKTOP['lin']['prefs'].items():
+            firefox_user_prefs.setdefault(pref, value)
 
     # Colour scheme: on its own OS the browser follows the desktop like stock
     # Firefox. An identity of another OS has no desktop to follow -- a window
@@ -2740,10 +2821,11 @@ def launch_options(
     # the screen, which the host core count and the display clamp replace.
     warn_kept_incoherent(coherence.drop_incoherent_source_values(config, target_os, _caller_keys))
 
+    named_gpu = webgl_config or (config.get('webGl:vendor'), config.get('webGl:renderer'))
     cover_canvas, host = plan_rendering(
         target_os,
         canvas_noise,
-        bool(webgl_config or (config.get('webGl:vendor') and config.get('webGl:renderer'))),
+        (named_gpu[0], named_gpu[1]) if all(named_gpu) else None,
         bool(block_webgl),
         # With the lease this launch carries (minted above): a Pro build will not start without one.
         lambda: host_gpu(

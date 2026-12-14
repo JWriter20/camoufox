@@ -11,7 +11,15 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import {
 	HOME,
 	quietly,
@@ -37,6 +45,7 @@ const {
 	enumerateGpus,
 	GPU_PREFS,
 	GpuDisplay,
+	headlessRenderNode,
 	PROBE_PAGE,
 	SERVER_FLAGS,
 	selectGpu,
@@ -141,7 +150,22 @@ function fakeHost(): string {
 
 describe.runIf(process.platform === "linux")("enumeration", () => {
 	it("lists PCI GPUs in address order, not render node order", () => {
-		expect(enumerateGpus(fakeHost())).toEqual(HOST);
+		expect(enumerateGpus(fakeHost())).toEqual(
+			HOST.map((gpu) => ({ ...gpu, bootVga: false })),
+		);
+	});
+
+	it("reads the boot card from sysfs", () => {
+		const root = fakeHost();
+		fs.writeFileSync(
+			path.join(root, "sys/devices/pci0000:00/0000:70:00.0/boot_vga"),
+			"1\n",
+		);
+		expect(enumerateGpus(root).map((gpu) => gpu.bootVga)).toEqual([
+			false,
+			false,
+			true,
+		]);
 	});
 
 	it("finds no GPUs without /dev/dri", () => {
@@ -209,6 +233,33 @@ describe("selection", () => {
 
 	it("no GPUs fails", () => {
 		expect(() => selectGpu("0", [])).toThrow(NoGpuFound);
+	});
+});
+
+describe("the GPU of a headless launch", () => {
+	const BOOTED = [NVIDIA, AMD, { ...AMD_IGPU, bootVga: true }];
+	beforeEach(() => vi.stubEnv("CAMOUFOX_GPU", ""));
+
+	it("is the named card, before the boot card", () => {
+		expect(headlessRenderNode("01:00.0", BOOTED)).toBe(NVIDIA.renderNode);
+		vi.stubEnv("CAMOUFOX_GPU", "6f:00.0");
+		expect(headlessRenderNode(undefined, BOOTED)).toBe(AMD.renderNode);
+	});
+
+	it("is the boot card, or the only one", () => {
+		expect(headlessRenderNode(undefined, BOOTED)).toBe(AMD_IGPU.renderNode);
+		expect(headlessRenderNode(undefined, [AMD])).toBe(AMD.renderNode);
+	});
+
+	it("is software when asked for, or with no GPU", () => {
+		expect(headlessRenderNode("software", BOOTED)).toBeNull();
+		expect(headlessRenderNode(undefined, [])).toBeNull();
+	});
+
+	it("is never guessed", () => {
+		expect(() => headlessRenderNode(undefined, [NVIDIA, AMD])).toThrow(
+			/gpu='software'/,
+		);
 	});
 });
 
@@ -373,6 +424,83 @@ describe("the launch", () => {
 		await expect(
 			utils.startVirtualDisplay("virtual", false, { [option]: "0" } as any),
 		).rejects.toThrow(/virtual-gpu/);
+	});
+
+	it("hands a headless launch its card", async () => {
+		deps.hostOsKey = () => "lin";
+		const picked: any[] = [];
+		deps.headlessRenderNode = (gpu) => {
+			picked.push(gpu);
+			return "/dev/dri/renderD129";
+		};
+		const options: Record<string, any> = { gpu: "01:00.0", env: { HOME } };
+		expect(await utils.startVirtualDisplay(true, false, options)).toEqual([
+			null,
+			true,
+		]);
+		expect(picked).toEqual(["01:00.0"]);
+		const node = { [utils.HEADLESS_RENDER_NODE_ENV]: "/dev/dri/renderD129" };
+		expect(options).toEqual({ env: { HOME, ...node } });
+		await expect(
+			utils.startVirtualDisplay(true, false, { require_gpu: true, env: {} }),
+		).rejects.toThrow(/require_gpu/);
+	});
+
+	it("leaves the desktop's display out", async () => {
+		// Headless is the same browser in a desktop's shell, in an ssh one whose
+		// DISPLAY refuses it, and on a server.
+		deps.hostOsKey = () => "lin";
+		const node = { [utils.HEADLESS_RENDER_NODE_ENV]: "/dev/dri/renderD129" };
+		for (const display of [
+			{ DISPLAY: ":0" },
+			{ WAYLAND_DISPLAY: "wayland-0" },
+		]) {
+			deps.headlessRenderNode = () => "/dev/dri/renderD129";
+			const env: Record<string, string> = { ...display };
+			utils.headlessGpuEnv(true, env);
+			expect(env).toEqual(node);
+			deps.headlessRenderNode = () => null;
+			const software: any = { gpu: "software", env: { ...display } };
+			await utils.startVirtualDisplay(true, false, software);
+			expect(software).toEqual({ env: {} });
+		}
+	});
+
+	it("hands it through launchOptions() alone too", async () => {
+		stubHost();
+		deps.hostOsKey = () => "lin";
+		deps.headlessRenderNode = () => "/dev/dri/renderD129";
+		const launched = await quietly(() =>
+			utils.launchOptions({
+				env: { HOME },
+				headless: true,
+				i_know_what_im_doing: true,
+			}),
+		);
+		expect(launched.env[utils.HEADLESS_RENDER_NODE_ENV]).toBe(
+			"/dev/dri/renderD129",
+		);
+	});
+
+	it("leaves other launches' GPU alone", () => {
+		deps.hostOsKey = () => "lin";
+		deps.headlessRenderNode = () => {
+			throw new Error("picked a GPU");
+		};
+		const named = { [utils.HEADLESS_RENDER_NODE_ENV]: "/dev/dri/renderD130" };
+		for (const [headless, env] of [
+			[true, named],
+			[false, {}],
+			["virtual", {}],
+		] as [any, Record<string, string>][]) {
+			const before = { ...env };
+			utils.headlessGpuEnv(headless, env);
+			expect(env).toEqual(before);
+		}
+		deps.hostOsKey = () => "win";
+		const env = {};
+		utils.headlessGpuEnv(true, env);
+		expect(env).toEqual({});
 	});
 
 	it("gives the browser X11 settings but no GPU overrides", async () => {
@@ -726,5 +854,28 @@ describe("the server", () => {
 		await expect(result).rejects.toThrow(GpuSoftwareFallback);
 		expect(server.closed).toBe(true);
 		expect(kill).toHaveBeenCalled();
+	});
+});
+
+describe("the virtual displays' deprecation", () => {
+	const PREF = 'defaultPref("layers.gpu-process.allow-headless", true);';
+
+	it.each([
+		["a build with native headless", PREF, true, 1],
+		["an older build", "", true, 0],
+		["a caller's own display", PREF, false, 0],
+	])("%s", async (_name, cfg, started, count) => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "camoufox-cfg-"));
+		onTestFinished(() => fs.rmSync(dir, { recursive: true }));
+		fs.writeFileSync(path.join(dir, "camoufox.cfg"), cfg);
+		const { warnings: caught } = await warnings.recordWarnings(() =>
+			utils.warnIfVirtualDisplayDeprecated(
+				started ? ({} as any) : null,
+				path.join(dir, "camoufox-bin"),
+			),
+		);
+		expect(caught.map((w: any) => w.category)).toEqual(
+			Array(count).fill("FutureWarning"),
+		);
 	});
 });

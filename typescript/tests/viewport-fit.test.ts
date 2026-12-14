@@ -46,7 +46,7 @@ describe("screenFloor", () => {
 			mac: [0, 86],
 			lin: [2, 86],
 		});
-		expect(fingerprints.screenFloor("lin", VIEWPORT)).toEqual([1002, 786]);
+		expect(fingerprints.screenFloor("lin", VIEWPORT)).toEqual([1052, 837]);
 		expect(fingerprints.screenFloor("win", VIEWPORT)).toEqual([1018, 878]);
 		expect(fingerprints.screenFloor("mac", VIEWPORT)).toEqual([1000, 862]);
 	});
@@ -54,7 +54,7 @@ describe("screenFloor", () => {
 	it("holds the window too", () => {
 		const window = { x: 100, y: 20, width: 1300, height: 700 };
 		expect(fingerprints.screenFloor("lin", VIEWPORT, window)).toEqual([
-			1400, 786,
+			1400, 837,
 		]);
 		expect(fingerprints.screenFloor("lin", null, window)).toEqual([1400, 720]);
 	});
@@ -99,7 +99,7 @@ describe.skipIf(!MODEL.ok)("fitContextScreen", () => {
 			}),
 		).toEqual([]);
 		expect((screen as unknown as number[])[0]).toBeGreaterThanOrEqual(1366);
-		expect((screen as unknown as number[])[1]).toBeGreaterThanOrEqual(786);
+		expect((screen as unknown as number[])[1]).toBeGreaterThanOrEqual(837);
 	});
 
 	it("keeps a screen that holds it, and no viewport", () => {
@@ -180,7 +180,7 @@ describe.skipIf(!MODEL.ok)("attachViewportFit", () => {
 		) as RegExpExecArray;
 		const [w, h] = match.slice(1).map(Number);
 		expect(w).toBeGreaterThanOrEqual(1366);
-		expect(h).toBeGreaterThanOrEqual(786);
+		expect(h).toBeGreaterThanOrEqual(837);
 		expect(calls).toEqual([{ viewport: VIEWPORT }]);
 	});
 
@@ -283,7 +283,7 @@ describe.skipIf(!MODEL.ok)(
 			["windows", "win"],
 			["macos", "mac"],
 		] as const)("%s: the window and screen hold the viewport", async (os, key) => {
-			const [chromeW, chromeH] = fingerprints.RECORDED_WINDOW_CHROME[key];
+			const [chromeW, chromeH] = fingerprints.VIEWPORT_WINDOW_CHROME[key];
 			const opts = await quietly(() =>
 				utils.launchOptions({
 					env: { HOME },
@@ -346,7 +346,7 @@ describe.skipIf(!MODEL.ok)(
 				} as any),
 			);
 			const config = configOf(opts);
-			const [chromeW, chromeH] = fingerprints.RECORDED_WINDOW_CHROME.win;
+			const [chromeW, chromeH] = fingerprints.VIEWPORT_WINDOW_CHROME.win;
 			expect([
 				config["window.outerWidth"],
 				config["window.outerHeight"],

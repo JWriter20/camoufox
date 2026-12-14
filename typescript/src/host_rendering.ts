@@ -41,6 +41,10 @@ const LAUNCHER_ENV = ["CAMOU_", "FONTCONFIG_FILE"];
 // exits before it renders anything. It is not part of the cache key: a new
 // lease does not move the GPU.
 const LEASE_ENV = "CAMOU_LEASE_FILE";
+// And the GPU a headless launch on Linux draws with (utils.headlessGpuEnv):
+// without it the probe reads the software rasterizer and the identity claims
+// llvmpipe over the card's pixels.
+const RENDER_NODE_ENV = "CAMOU_HEADLESS_RENDER_NODE";
 
 /** A GPU as WEBGL_debug_renderer_info reports it: [vendor, renderer]. */
 export type Gpu = [string, string];
@@ -135,7 +139,11 @@ export function hostGpu(
 	prefs: Record<string, any>,
 ): Promise<Gpu | null> {
 	const hostEnv = Object.entries(env)
-		.filter(([key]) => !LAUNCHER_ENV.some((prefix) => key.startsWith(prefix)))
+		.filter(
+			([key]) =>
+				key === RENDER_NODE_ENV ||
+				!LAUNCHER_ENV.some((prefix) => key.startsWith(prefix)),
+		)
 		.map(([key, value]) => [key, String(value)])
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 	const hostPrefs = Object.keys(GPU_PREFS)

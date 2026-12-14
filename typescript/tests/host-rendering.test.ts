@@ -138,8 +138,8 @@ describe.skipIf(!MODEL.ok)("the host's OS", () => {
 		expect(placeholder(options)).toBe(false);
 	});
 
-	it("a pinned GPU is kept without a probe and covers the canvas", async () => {
-		const probes = onHost(HOST_GPU);
+	it("a pinned GPU that is not the host's is kept and covers the canvas", async () => {
+		onHost(HOST_GPU);
 		const { options, config } = await launch({
 			os: "linux",
 			webgl_config: OTHER_GPU,
@@ -147,11 +147,10 @@ describe.skipIf(!MODEL.ok)("the host's OS", () => {
 
 		expect(gpuOf(config)).toEqual(OTHER_GPU);
 		expect(placeholder(options)).toBe(true);
-		expect(probes).toEqual([]);
 	});
 
 	it("a named GPU in the config covers the canvas", async () => {
-		const probes = onHost(HOST_GPU);
+		onHost(HOST_GPU);
 		const { options, config } = await launch({
 			os: "linux",
 			config: { "webGl:vendor": OTHER_GPU[0], "webGl:renderer": OTHER_GPU[1] },
@@ -159,7 +158,17 @@ describe.skipIf(!MODEL.ok)("the host's OS", () => {
 
 		expect(gpuOf(config)).toEqual(OTHER_GPU);
 		expect(placeholder(options)).toBe(true);
-		expect(probes).toEqual([]);
+	});
+
+	it.each([
+		{ webgl_config: HOST_GPU },
+		{ config: { "webGl:vendor": HOST_GPU[0], "webGl:renderer": HOST_GPU[1] } },
+	])("naming the host's own GPU leaves the canvas uncovered (%j)", async (named) => {
+		onHost(HOST_GPU);
+		const { options, config } = await launch({ os: "linux", ...named });
+
+		expect(gpuOf(config)).toEqual(HOST_GPU);
+		expect(placeholder(options)).toBe(false);
 	});
 
 	it("a pinned GPU stays uncovered on request", async () => {
@@ -262,6 +271,16 @@ describe.skipIf(!MODEL.ok)("WebGPU", () => {
 		expect(webgpu(options)).toEqual([true, true]);
 	});
 
+	it("a pinned GPU that is the host's keeps its adapter", async () => {
+		onHost(WINDOWS_GPU, "win");
+		const { options } = await launch({
+			os: "windows",
+			webgl_config: WINDOWS_GPU,
+		});
+
+		expect(webgpu(options)).toEqual([true, false]);
+	});
+
 	it("caller prefs are kept", async () => {
 		onHost(HOST_GPU);
 		const { options } = await launch({
@@ -298,6 +317,29 @@ describe.skipIf(!MODEL.ok)("WebGPU", () => {
 
 		expect(webgpu(options)).toEqual([exposed, exposed]);
 	});
+});
+
+it("the probe draws on the headless launch's GPU", async () => {
+	// The probe rendered in software while the launch drew on the card, so
+	// every Linux identity on a machine with a GPU claimed llvmpipe.
+	const launch = vi.spyOn(firefox, "launch").mockResolvedValue({
+		newPage: async () => ({ evaluate: async () => null }),
+		close: async () => undefined,
+	} as any);
+	const nodes = [129, 130].map((n) => ({
+		CAMOU_HEADLESS_RENDER_NODE: `/dev/dri/renderD${n}`,
+	}));
+	for (const node of nodes) {
+		await hostGpu(
+			"/nonexistent/camoufox-node",
+			true,
+			{ HOME: "/home/u", CAMOU_CONFIG_1: "{}", ...node },
+			{},
+		);
+	}
+	expect(launch.mock.calls.map(([options]) => options?.env)).toEqual(
+		nodes.map((node) => ({ HOME: "/home/u", ...node })),
+	);
 });
 
 it("the probe ignores what the launcher adds to the environment", async () => {

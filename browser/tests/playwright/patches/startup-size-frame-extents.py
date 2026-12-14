@@ -15,6 +15,9 @@ advertises _NET_FRAME_EXTENTS through EWMH on the root window, then sets a
 frame on the browser window after it maps. The page must still read the
 identity's outer size once the hold has run.
 
+The identity is a Linux one: a Windows identity's window has Windows' own frame
+whatever the window manager sets (window-frame-claimed-os.patch).
+
     python browser/tests/playwright/patches/startup-size-frame-extents.py
 """
 
@@ -100,7 +103,7 @@ def probe() -> tuple:
     with hidden_display(screen="1400x900"):
         x11 = X11()
         x11.advertise_frame_extents()
-        with Camoufox(**launch_kwargs(headless=False, os="windows", config=OUTER,
+        with Camoufox(**launch_kwargs(headless=False, os="linux", config=OUTER,
                                       i_know_what_im_doing=True)) as browser:
             page = browser.new_page()
             started = time.monotonic()

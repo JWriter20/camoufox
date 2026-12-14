@@ -71,6 +71,27 @@ index 222011945d..c61197e8b4 100644
  /* static */
  bool DebugAPI::hasExceptionUnwindHook(GlobalObject* global) {
    return Debugger::hasLiveHook(global, Debugger::OnExceptionUnwind);
+@@ -2588,7 +2603,10 @@ static bool RememberSourceURL(JSContext* cx, HandleScript script) {
+ }
+ 
+ void DebugAPI::onNewScript(JSContext* cx, HandleScript script) {
+-  if (!script->realm()->isDebuggee()) {
++  // Camoufox: a realm whose debuggers are all invisible to content remembers
++  // its URLs like one that has none. The first one allocates the holder array,
++  // which resolves Array in the global, ahead of the script's own names.
++  if (!script->realm()->isDebuggeeVisibleToContent()) {
+     // Remember the URLs associated with scripts in non-system realms,
+     // in case the debugger is attached later.
+     if (!script->realm()->isSystem()) {
+@@ -2596,6 +2614,8 @@ void DebugAPI::onNewScript(JSContext* cx, HandleScript script) {
+         cx->clearPendingException();
+       }
+     }
++  }
++  if (!script->realm()->isDebuggee()) {
+     return;
+   }
+ 
 @@ -3578,7 +3598,7 @@ Debugger::IsObserving Debugger::observesAllExecution() const {
  }
  

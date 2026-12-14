@@ -992,6 +992,15 @@ export const BASELINE_MULTI_TOUCH_POINTS: number =
 export const RECORDED_WINDOW_CHROME: Record<string, [number, number]> =
 	LAUNCHER_CONSTANTS.recordedWindowChrome;
 
+/**
+ * The same for the window a viewport gets, which is never maximized. On GNOME
+ * a normal window has a 26 px shadow at its sides, 23 above and 29 below, and
+ * outerWidth/outerHeight count it; most recorded Linux windows are maximized
+ * and have none.
+ */
+export const VIEWPORT_WINDOW_CHROME: Record<string, [number, number]> =
+	LAUNCHER_CONSTANTS.viewportWindowChrome;
+
 /** A page's size, or a window's position and outer size. */
 export interface Box {
 	x?: number | null;
@@ -1017,7 +1026,7 @@ export function screenFloor(
 	let width = 0;
 	let height = 0;
 	if (viewport) {
-		const [chromeW, chromeH] = RECORDED_WINDOW_CHROME[osKey];
+		const [chromeW, chromeH] = VIEWPORT_WINDOW_CHROME[osKey];
 		width = viewport.width + chromeW;
 		height = viewport.height + chromeH;
 	}
@@ -1729,6 +1738,28 @@ export function appVersionFromUserAgent(
 	return kept.length ? `5.0 (${kept.join("; ")})` : null;
 }
 
+const LINUX_UA_WITHOUT_DISTRO = /^(Mozilla\/5\.0 \(X11; )(Linux [^;)]+; rv:)/;
+
+/**
+ * Presents a drawn Linux identity as Ubuntu's Firefox: "X11; Ubuntu; Linux x86_64".
+ * Ubuntu's own Firefox (the snap, 158.0.1) sends the distro token; Mozilla's
+ * tarball sends none, and neither does nearly every automated Linux Firefox.
+ * Akamai (marriott.com) answered the token-less UA with a sensor challenge and
+ * then 403 from a residential IP where Ubuntu's Firefox, same version and a
+ * fresh profile, got the page; the request headers differed in nothing else.
+ * Ubuntu's appVersion is "5.0 (X11; Ubuntu)", which setAppVersion derives from
+ * this UA. Only generated identities pass through here: a userAgent the caller
+ * sets is never rewritten.
+ */
+function ubuntuUserAgent(config: Config): void {
+	const ua = config["navigator.userAgent"];
+	if (ua)
+		config["navigator.userAgent"] = ua.replace(
+			LINUX_UA_WITHOUT_DISTRO,
+			"$1Ubuntu; $2",
+		);
+}
+
 /**
  * Sets navigator.appVersion the way Firefox computes it: from the userAgent.
  * Left unset it falls through to the HOST's value; taken from fpgen it is a
@@ -1778,6 +1809,7 @@ export function fromPreset(
 		const oscpu = oscpuFromPlatform(nav.platform);
 		if (oscpu) config["navigator.oscpu"] = oscpu;
 	}
+	ubuntuUserAgent(config);
 	setAppVersion(config);
 	if (Object.hasOwn(nav, "maxTouchPoints"))
 		config["navigator.maxTouchPoints"] = nav.maxTouchPoints;
@@ -2250,7 +2282,7 @@ export function generateContextFingerprint({
 		// A preset records its screen but no window: a maximised one, the
 		// available screen less the recorded chrome of the OS it claims.
 		const [chromeW, chromeH] =
-			RECORDED_WINDOW_CHROME[
+			VIEWPORT_WINDOW_CHROME[
 				OS_TO_KEY[
 					targetOsFromPlatform(pyStr(get(config, "navigator.platform", "")))
 				]
@@ -2360,6 +2392,7 @@ export function fromFpgen(
 	const camoufoxData: Config = {};
 	castToProperties(camoufoxData, FPGEN_DATA, fingerprint, ffVersion);
 	handleScreenXY(camoufoxData, fingerprint);
+	ubuntuUserAgent(camoufoxData);
 	setAppVersion(camoufoxData);
 	return camoufoxData;
 }

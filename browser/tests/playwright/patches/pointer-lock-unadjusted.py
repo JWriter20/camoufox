@@ -2,12 +2,14 @@ r"""
 requestPointerLock({unadjustedMovement: true}) answers as the claimed OS does.
 
 Firefox checks whether the widget supports unadjusted (raw) movement before it
-checks for a user gesture. Stock Windows Firefox supports it, so a request made
-outside an input handler rejects with NotAllowedError; GTK does not, so stock
-Linux rejects with NotSupportedError. A Windows identity on Linux answered with
-Linux's error, which a page reads with one call and no prompt.
+checks for a user gesture. Stock Windows and macOS Firefox support it, so a
+request made outside an input handler rejects with NotAllowedError; GTK does
+not, so stock Linux rejects with NotSupportedError. A headless widget supports
+it on no OS, so headless Camoufox on a Mac answered with Linux's error, and so
+did a Windows identity on Linux: one call a page makes with no prompt.
 
-Measured on stock Firefox 158 on Windows 11 and on Linux. Needs a Linux host.
+Measured on stock Firefox 158 on Windows 11 and on Linux, and on stock 159 on
+macOS. A Linux host checks all three; another host its own OS, headless.
 
     python browser/tests/playwright/patches/pointer-lock-unadjusted.py
 """
@@ -29,17 +31,18 @@ READ = """async () => {
   }
 }"""
 
-EXPECTED = {"windows": "NotAllowedError", "linux": "NotSupportedError"}
+EXPECTED = {"windows": "NotAllowedError", "macos": "NotAllowedError", "linux": "NotSupportedError"}
 
 
 def main() -> int:
     from camoufox.sync_api import Camoufox
 
-    if platform.system() != "Linux":
-        raise SystemExit("this guard needs a Linux host: GTK is the widget without unadjusted movement")
+    host = {"Darwin": "macos", "Windows": "windows"}.get(platform.system())
     failures = []
     for os_name, expected in EXPECTED.items():
-        with Camoufox(**launch_kwargs(os=os_name, i_know_what_im_doing=True)) as browser:
+        if host and os_name != host:
+            continue
+        with Camoufox(**launch_kwargs(os=os_name, headless=True, i_know_what_im_doing=True)) as browser:
             page = browser.new_page()
             page.set_content("<p>x</p>")
             seen = page.evaluate(READ)
