@@ -78,10 +78,10 @@ index ae078aa7b4..099f688803 100644
    }
 diff --git a/gfx/webrender_bindings/RenderCompositorHeadlessGL.cpp b/gfx/webrender_bindings/RenderCompositorHeadlessGL.cpp
 new file mode 100644
-index 0000000000..462c27c575
+index 0000000000..799b919648
 --- /dev/null
 +++ b/gfx/webrender_bindings/RenderCompositorHeadlessGL.cpp
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,223 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -95,6 +95,13 @@ index 0000000000..462c27c575
 +#include "mozilla/webrender/RenderThread.h"
 +#include "mozilla/widget/CompositorWidget.h"
 +#include "mozilla/widget/HeadlessCompositorWidget.h"
++
++#ifdef XP_WIN
++#  include <d3d11.h>
++
++#  include "GLContextEGL.h"
++#  include "mozilla/layers/SyncObject.h"
++#endif
 +
 +namespace mozilla::wr {
 +
@@ -110,8 +117,48 @@ index 0000000000..462c27c575
 +    }
 +    return nullptr;
 +  }
-+  return MakeUnique<RenderCompositorHeadlessGL>(aWidget, std::move(gl));
++  auto compositor =
++      MakeUnique<RenderCompositorHeadlessGL>(aWidget, std::move(gl));
++#ifdef XP_WIN
++  if (!compositor->InitializeSyncObject(aError)) {
++    return nullptr;
++  }
++#endif
++  return compositor;
 +}
++
++bool RenderCompositorHeadlessGL::UseANGLE() const { return mGL->IsANGLE(); }
++
++#ifdef XP_WIN
++// As RenderCompositorANGLE::Initialize: with ANGLE in use, textures other
++// processes share (decoded video, canvas) may be synchronized through this.
++bool RenderCompositorHeadlessGL::InitializeSyncObject(nsACString& aError) {
++  if (!mGL->IsANGLE()) {
++    return true;
++  }
++  const auto& egl = gl::GLContextEGL::Cast(mGL)->mEgl;
++  ID3D11Device* device = nullptr;
++  if (egl &&
++      egl->mLib->IsExtensionSupported(gl::EGLLibExtension::EXT_device_query)) {
++    EGLDeviceEXT eglDevice = nullptr;
++    egl->fQueryDisplayAttribEXT(LOCAL_EGL_DEVICE_EXT, (EGLAttrib*)&eglDevice);
++    if (eglDevice) {
++      egl->mLib->fQueryDeviceAttribEXT(eglDevice, LOCAL_EGL_D3D11_DEVICE_ANGLE,
++                                       (EGLAttrib*)&device);
++    }
++  }
++  if (!device) {
++    aError.Assign("RcHeadlessGL(get D3D11Device from EGLDisplay failed)"_ns);
++    return false;
++  }
++  mSyncObject = layers::SyncObjectHost::CreateSyncObjectHost(device);
++  if (!mSyncObject->Init()) {
++    aError.Assign("RcHeadlessGL(create SyncObject failed)"_ns);
++    return false;
++  }
++  return true;
++}
++#endif
 +
 +RenderCompositorHeadlessGL::RenderCompositorHeadlessGL(
 +    const RefPtr<widget::CompositorWidget>& aWidget,
@@ -185,6 +232,15 @@ index 0000000000..462c27c575
 +    gfxCriticalNote << "Failed to make render context current, can't draw.";
 +    return false;
 +  }
++#ifdef XP_WIN
++  if (RenderThread::Get()->SyncObjectNeeded() && mSyncObject &&
++      !mSyncObject->Synchronize(/* aFallible */ true)) {
++    RenderThread::Get()->HandleDeviceReset(
++        gfx::DeviceResetDetectPlace::WR_SYNC_OBJRCT,
++        gfx::DeviceResetReason::UNKNOWN);
++    return false;
++  }
++#endif
 +  const gfx::IntSize size = GetBufferSize().ToUnknownSize();
 +  if (size.IsEmpty() || !EnsureFramebuffer(size)) {
 +    return false;
@@ -251,10 +307,10 @@ index 0000000000..462c27c575
 +}  // namespace mozilla::wr
 diff --git a/gfx/webrender_bindings/RenderCompositorHeadlessGL.h b/gfx/webrender_bindings/RenderCompositorHeadlessGL.h
 new file mode 100644
-index 0000000000..2dc4a4843a
+index 0000000000..7d2e84baee
 --- /dev/null
 +++ b/gfx/webrender_bindings/RenderCompositorHeadlessGL.h
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,62 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -291,9 +347,17 @@ index 0000000000..2dc4a4843a
 +
 +  gl::GLContext* gl() const override { return mGL; }
 +
++  // What stock's compositor answers on Windows (RenderCompositorANGLE): media
++  // decodes in hardware, and MediaCapabilities calls a codec power efficient,
++  // only for a compositor that draws through ANGLE.
++  bool UseANGLE() const override;
++
 +  LayoutDeviceIntSize GetBufferSize() override;
 +
 + private:
++#ifdef XP_WIN
++  bool InitializeSyncObject(nsACString& aError);
++#endif
 +  bool EnsureFramebuffer(const gfx::IntSize& aSize);
 +  void DeleteFramebuffer();
 +  void CopyToWidget(const gfx::IntSize& aSize);

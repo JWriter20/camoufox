@@ -1,9 +1,9 @@
 diff --git a/widget/ClaimedWindowFrame.h b/widget/ClaimedWindowFrame.h
 new file mode 100644
-index 0000000000..b1e810666d
+index 0000000000..9086840daf
 --- /dev/null
 +++ b/widget/ClaimedWindowFrame.h
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,154 @@
 +/* This Source Code Form is subject to the terms of the Mozilla Public
 + * License, v. 2.0. If a copy of the MPL was not distributed with this
 + * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
@@ -28,9 +28,12 @@ index 0000000000..b1e810666d
 +
 +namespace mozilla::widget {
 +
++// On a Windows host too: the only widget there that asks is the headless one.
 +inline bool ClaimsWindowsFrame() {
-+  return MaskConfig::GetSpoofedOS() == MaskConfig::SpoofedOS::Windows &&
-+         MaskConfig::HostOS() != MaskConfig::SpoofedOS::Windows;
++  const MaskConfig::SpoofedOS os = MaskConfig::GetSpoofedOS();
++  return os == MaskConfig::SpoofedOS::Windows ||
++         (os == MaskConfig::SpoofedOS::None &&
++          MaskConfig::HostOS() == MaskConfig::SpoofedOS::Windows);
 +}
 +
 +// The identity's devicePixelRatio is the DPI Windows scales its frame to.
