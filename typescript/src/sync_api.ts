@@ -47,6 +47,7 @@ import {
 	spoofsWindowDimensions,
 	startVirtualDisplay,
 	takeBackContextGeometry,
+	warnIfVirtualDisplayDeprecated,
 } from "./utils.js";
 import type { VirtualDisplay } from "./virtdisplay.js";
 
@@ -55,7 +56,8 @@ export type { Headless } from "./utils.js";
 export interface NewBrowserOptions
 	extends Omit<LaunchOptions, "headless">,
 		GpuDisplayOptions {
-	/** Whether to run the browser headless. On Linux, `"virtual"` runs a real
+	/** Whether to run the browser headless. `"virtual"` and `"virtual-gpu"` are
+	 * deprecated in favor of `true`. On Linux, `"virtual"` runs a real
 	 * (non-headless) browser on an Xvfb display instead, and `"virtual-gpu"`
 	 * on a headless Xorg server bound to one GPU. */
 	headless?: Headless;
@@ -144,6 +146,7 @@ export async function NewBrowser(
 				debug,
 			});
 		}
+		warnIfVirtualDisplayDeprecated(virtualDisplay, fromOptions.executablePath);
 		lease = await claim(fromOptions, virtualDisplay);
 	} catch (error) {
 		// A failed launch must not leave the display behind.

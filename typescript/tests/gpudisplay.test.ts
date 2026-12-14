@@ -856,3 +856,26 @@ describe("the server", () => {
 		expect(kill).toHaveBeenCalled();
 	});
 });
+
+describe("the virtual displays' deprecation", () => {
+	const PREF = 'defaultPref("layers.gpu-process.allow-headless", true);';
+
+	it.each([
+		["a build with native headless", PREF, true, 1],
+		["an older build", "", true, 0],
+		["a caller's own display", PREF, false, 0],
+	])("%s", async (_name, cfg, started, count) => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "camoufox-cfg-"));
+		onTestFinished(() => fs.rmSync(dir, { recursive: true }));
+		fs.writeFileSync(path.join(dir, "camoufox.cfg"), cfg);
+		const { warnings: caught } = await warnings.recordWarnings(() =>
+			utils.warnIfVirtualDisplayDeprecated(
+				started ? ({} as any) : null,
+				path.join(dir, "camoufox-bin"),
+			),
+		);
+		expect(caught.map((w: any) => w.category)).toEqual(
+			Array(count).fill("FutureWarning"),
+		);
+	});
+});

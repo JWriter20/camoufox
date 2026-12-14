@@ -15,7 +15,7 @@ from camoufox import pro
 from camoufox.pkgman import LOCAL_DATA
 from camoufox.gpudisplay import GpuDisplay, prove_gpu
 from camoufox.humanize import custom_engines
-from camoufox.utils import launch_options, start_virtual_display
+from camoufox.utils import launch_options, start_virtual_display, warn_if_virtual_display_deprecated
 from camoufox.virtdisplay import VirtualDisplay
 
 LAUNCH_SCRIPT: Path = LOCAL_DATA / "launchServer.js"
@@ -83,6 +83,7 @@ def launch_server(**kwargs) -> NoReturn:
     lease = None
     try:
         config = launch_options(**kwargs)
+        warn_if_virtual_display_deprecated(virtual_display, config)
         lease = pro.claim(config, virtual_display)
         _serve(config, virtual_display)
     finally:

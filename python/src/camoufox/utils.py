@@ -263,6 +263,29 @@ def _generate_fontconfig(
     return runtime_conf
 
 
+# The camoufox.cfg pref a build with native headless rendering sets.
+_NATIVE_HEADLESS_PREF = 'layers.gpu-process.allow-headless'
+
+
+def warn_if_virtual_display_deprecated(
+    display: Optional[VirtualDisplay], options: Dict[str, Any]
+) -> None:
+    """Point a headless='virtual' or 'virtual-gpu' launch to headless=True.
+
+    `display` is the one start_virtual_display() started, so a caller's own X
+    display (virtual_display=) never warns. Nor does a build whose headless mode
+    can still be told from a window: there the display is the better choice."""
+    path = options.get('executable_path')
+    if display is None or not path:
+        return
+    try:
+        cfg = build_file(path, 'camoufox.cfg').read_text(encoding='utf-8')
+    except OSError:
+        return
+    if f'defaultPref("{_NATIVE_HEADLESS_PREF}", true)' in cfg:
+        _warn_from_caller(WARNINGS_DATA['virtual_display_deprecated'], FutureWarning)
+
+
 def warn_if_executable_predates_playwright(path: Optional[Path]) -> None:
     """Warn when a caller's own binary is older than their Playwright needs.
 
