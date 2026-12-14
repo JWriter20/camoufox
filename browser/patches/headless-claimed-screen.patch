@@ -10,7 +10,7 @@ diff --git a/widget/headless/HeadlessScreenHelper.cpp b/widget/headless/Headless
  #include "mozilla/RefPtr.h"
  #include "mozilla/dom/DOMTypes.h"
  #include "nsTArray.h"
-@@ -24,14 +26,52 @@
+@@ -24,14 +26,65 @@ LayoutDeviceIntRect HeadlessScreenHelper::GetScreenRect() {
    if (ev) {
      height = atoi(ev);
    }
@@ -26,6 +26,19 @@ diff --git a/widget/headless/HeadlessScreenHelper.cpp b/widget/headless/Headless
    return LayoutDeviceIntRect(0, 0, width, height);
  }
  
++// A panel's length in device pixels from its rounded CSS length: panels come in
++// multiples of 8, so 1382 at 2.5 is 3456 px (1382.4 CSS px, which stock keeps
++// for device-width), not 3455.
++static int32_t PanelPixels(int32_t aCss, double aScale) {
++  const int32_t nearest = NSToIntRound(aCss * aScale);
++  for (int32_t px = nearest - 8; px <= nearest + 8; ++px) {
++    if (px > 0 && px % 8 == 0 && NSToIntRound(px / aScale) == aCss) {
++      return px;
++    }
++  }
++  return nearest;
++}
++
 +// A rect the identity claims in CSS pixels, at the origin when aLeft and aTop
 +// are not given, in device pixels.
 +/* static */
@@ -44,8 +57,8 @@ diff --git a/widget/headless/HeadlessScreenHelper.cpp b/widget/headless/Headless
 +                : 0;
 +  };
 +  return Some(LayoutDeviceIntRect(at(aLeft), at(aTop),
-+                                  NSToIntRound(*width * scale),
-+                                  NSToIntRound(*height * scale)));
++                                  PanelPixels(*width, scale),
++                                  PanelPixels(*height, scale)));
 +}
 +
  HeadlessScreenHelper::HeadlessScreenHelper() {
@@ -75,7 +88,7 @@ diff --git a/widget/headless/HeadlessScreenHelper.h b/widget/headless/HeadlessSc
  #include "mozilla/widget/ScreenManager.h"
  
  namespace mozilla {
-@@ -17,6 +18,10 @@
+@@ -17,6 +18,10 @@ class HeadlessScreenHelper final : public ScreenManager::Helper {
  
   private:
    static LayoutDeviceIntRect GetScreenRect();
@@ -89,7 +102,7 @@ diff --git a/widget/headless/HeadlessScreenHelper.h b/widget/headless/HeadlessSc
 diff --git a/widget/headless/moz.build b/widget/headless/moz.build
 --- a/widget/headless/moz.build
 +++ b/widget/headless/moz.build
-@@ -8,6 +8,7 @@
+@@ -8,6 +8,7 @@ with Files("**"):
  DIRS += ["tests"]
  
  LOCAL_INCLUDES += [
