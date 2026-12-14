@@ -630,3 +630,127 @@ class TestVtGuard:
         display = GpuDisplay(NVIDIA)
         display._vt = 'tty2'
         display._starting()
+
+
+class TestHeadlessRenderNode:
+    """Which GPU a headless=True launch on Linux draws with."""
+
+    @pytest.fixture(autouse=True)
+    def _no_env(self, monkeypatch):
+        monkeypatch.delenv(gpudisplay.GPU_ENV_VAR, raising=False)
+
+    @pytest.fixture
+    def booted(self, host):
+        """The firmware booted on the iGPU (sysfs boot_vga)."""
+        for device in (host / 'sys/devices/pci0000:00').iterdir():
+            (device / 'boot_vga').write_text('1\n' if device.name == '0000:70:00.0' else '0\n')
+        return host
+
+    def test_the_boot_card_is_read_from_sysfs(self, booted):
+        gpus = gpudisplay.enumerate_gpus(booted)
+        assert [gpu.boot_vga for gpu in gpus] == [gpu.pci_address == '0000:70:00.0' for gpu in gpus]
+
+    def test_a_named_card_wins_over_the_boot_card(self, booted):
+        gpus = gpudisplay.enumerate_gpus(booted)
+        named = next(gpu for gpu in gpus if gpu.pci_address == '0000:01:00.0')
+        assert gpudisplay.headless_render_node('01:00.0', gpus) == named.render_node
+
+    def test_the_environment_names_the_card(self, booted, monkeypatch):
+        gpus = gpudisplay.enumerate_gpus(booted)
+        monkeypatch.setenv(gpudisplay.GPU_ENV_VAR, '6f:00.0')
+        named = next(gpu for gpu in gpus if gpu.pci_address == '0000:6f:00.0')
+        assert gpudisplay.headless_render_node(None, gpus) == named.render_node
+
+    def test_without_a_name_it_is_the_boot_card(self, booted):
+        gpus = gpudisplay.enumerate_gpus(booted)
+        boot = next(gpu for gpu in gpus if gpu.pci_address == '0000:70:00.0')
+        assert gpudisplay.headless_render_node(None, gpus) == boot.render_node
+
+    def test_a_lone_gpu_needs_no_boot_flag(self):
+        assert gpudisplay.headless_render_node(None, [AMD]) == AMD.render_node
+
+    def test_software_is_mesa(self, booted):
+        assert gpudisplay.headless_render_node('software', gpudisplay.enumerate_gpus(booted)) is None
+
+    def test_no_gpu_is_software(self):
+        assert gpudisplay.headless_render_node(None, []) is None
+
+    def test_several_gpus_and_no_boot_card_is_ambiguous(self):
+        with pytest.raises(AmbiguousGpuSelection, match="gpu='software'"):
+            gpudisplay.headless_render_node(None, [NVIDIA, AMD])
+
+
+class TestHeadlessGpuLaunch:
+    """A headless=True launch on Linux names its GPU to the browser, through NewBrowser
+    (start_virtual_display) and through launch_options() alone (Playwright's launch(), a Pro lease)."""
+
+    @pytest.fixture(autouse=True)
+    def linux(self, monkeypatch):
+        monkeypatch.setattr(utils, '_host_os_key', lambda: 'lin')
+
+    def test_the_named_card_is_handed_to_the_browser(self, monkeypatch):
+        picked = []
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: picked.append(gpu) or '/dev/dri/renderD129')
+        kwargs = {'gpu': '01:00.0', 'env': {'HOME': '/home/u'}}
+        assert utils.start_virtual_display(True, False, kwargs) == (None, True)
+        assert picked == ['01:00.0']
+        assert kwargs == {'env': {'HOME': '/home/u', utils.HEADLESS_RENDER_NODE_ENV: '/dev/dri/renderD129'}}
+
+    def test_software_sets_nothing(self, monkeypatch):
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: None)
+        kwargs = {'gpu': 'software', 'env': {}}
+        utils.start_virtual_display(True, False, kwargs)
+        assert kwargs == {'env': {}}
+
+    @pytest.mark.parametrize('display', [{'DISPLAY': ':0'}, {'WAYLAND_DISPLAY': 'wayland-0'}])
+    def test_the_desktops_display_is_left_out(self, monkeypatch, display):
+        """Headless is the same browser in a desktop's shell, in an ssh one whose DISPLAY refuses it,
+        and on a server."""
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: '/dev/dri/renderD129')
+        env = dict(display)
+        utils._headless_gpu_env(True, env)
+        assert env == {utils.HEADLESS_RENDER_NODE_ENV: '/dev/dri/renderD129'}
+        kwargs = {'env': dict(display)}
+        assert utils.start_virtual_display(True, False, kwargs) == (None, True)
+        assert kwargs == {'env': env}
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: None)
+        kwargs = {'gpu': 'software', 'env': dict(display)}
+        utils.start_virtual_display(True, False, kwargs)
+        assert kwargs == {'env': {}}
+
+    def test_other_hosts_and_modes_are_left_alone(self, monkeypatch):
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: pytest.fail('picked a GPU'))
+        env = {}
+        utils._headless_gpu_env(False, env)
+        utils._headless_gpu_env('virtual', env)
+        monkeypatch.setattr(utils, '_host_os_key', lambda: 'win')
+        utils._headless_gpu_env(True, env)
+        assert env == {}
+
+    def test_a_node_already_named_is_kept(self, monkeypatch):
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: '/dev/dri/renderD129')
+        env = {utils.HEADLESS_RENDER_NODE_ENV: '/dev/dri/renderD130'}
+        utils._headless_gpu_env(True, env)
+        assert env[utils.HEADLESS_RENDER_NODE_ENV] == '/dev/dri/renderD130'
+
+    def test_require_gpu_is_refused(self):
+        with pytest.raises(ValueError, match='require_gpu'):
+            utils.start_virtual_display(True, False, {'require_gpu': True, 'env': {}})
+
+    def test_launch_options_alone_names_it(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(utils, 'headless_render_node', lambda gpu: '/dev/dri/renderD129')
+        seen = {}
+        real = utils._headless_gpu_env
+
+        class Picked(Exception):
+            """Stops the launch once the pick has run: the rest of a launch is not this test's."""
+
+        def spy(headless, env, gpu=None):
+            real(headless, env, gpu)
+            seen.update(env)
+            raise Picked
+
+        monkeypatch.setattr(utils, '_headless_gpu_env', spy)
+        with pytest.raises(Picked):
+            utils.launch_options(headless=True, env={'HOME': str(tmp_path)}, i_know_what_im_doing=True)
+        assert seen.get(utils.HEADLESS_RENDER_NODE_ENV) == '/dev/dri/renderD129'

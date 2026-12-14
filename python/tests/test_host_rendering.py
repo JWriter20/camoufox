@@ -110,23 +110,35 @@ class TestHostOs:
 
         assert not placeholder(options)
 
-    def test_a_pinned_gpu_is_kept_without_a_probe_and_covers_the_canvas(self):
-        with on_host(HOST_GPU) as probes:
+    def test_a_pinned_gpu_that_is_not_the_hosts_is_kept_and_covers_the_canvas(self):
+        with on_host(HOST_GPU):
             options, config = launch(os="linux", webgl_config=OTHER_GPU)
 
         assert (config["webGl:vendor"], config["webGl:renderer"]) == OTHER_GPU
         assert placeholder(options)
-        assert probes == []
 
     def test_a_named_gpu_in_the_config_covers_the_canvas(self):
-        with on_host(HOST_GPU) as probes:
+        with on_host(HOST_GPU):
             options, config = launch(
                 os="linux", config={"webGl:vendor": OTHER_GPU[0], "webGl:renderer": OTHER_GPU[1]}
             )
 
         assert (config["webGl:vendor"], config["webGl:renderer"]) == OTHER_GPU
         assert placeholder(options)
-        assert probes == []
+
+    @pytest.mark.parametrize(
+        "named",
+        [
+            {"webgl_config": HOST_GPU},
+            {"config": {"webGl:vendor": HOST_GPU[0], "webGl:renderer": HOST_GPU[1]}},
+        ],
+    )
+    def test_naming_the_hosts_own_gpu_leaves_the_canvas_uncovered(self, named):
+        with on_host(HOST_GPU):
+            options, config = launch(os="linux", **named)
+
+        assert (config["webGl:vendor"], config["webGl:renderer"]) == HOST_GPU
+        assert not placeholder(options)
 
     def test_a_pinned_gpu_stays_uncovered_on_request(self):
         with on_host(HOST_GPU):
@@ -205,6 +217,14 @@ class TestWebGpu:
 
         assert webgpu(options) == (True, True)
 
+    def test_a_pinned_gpu_that_is_the_hosts_keeps_its_adapter(self):
+        # A Mac whose config named its own GPU answered requestAdapter() with
+        # null, next to the WebGL of a GPU Firefox gives an adapter on.
+        with on_host(WINDOWS_GPU, "win"):
+            options, _ = launch(os="windows", webgl_config=WINDOWS_GPU)
+
+        assert webgpu(options) == (True, False)
+
     def test_caller_prefs_are_kept(self):
         with on_host(HOST_GPU):
             options, _ = launch(os="linux", firefox_user_prefs={"dom.webgpu.enabled": True})
@@ -248,6 +268,19 @@ def test_the_probe_ignores_what_the_launcher_adds_to_the_environment():
         )
 
     assert probe.call_args_list[0] == probe.call_args_list[1]
+
+
+def test_the_probe_draws_on_the_headless_launch_s_gpu():
+    """The probe rendered in software while the launch drew on the card, so every Linux identity on a
+    machine with a GPU claimed llvmpipe. Two cards are two probes."""
+    from camoufox import host_rendering
+
+    nodes = [{"CAMOU_HEADLESS_RENDER_NODE": f"/dev/dri/renderD{n}"} for n in (129, 130)]
+    with mock.patch.object(host_rendering, "_host_gpu", return_value=HOST_GPU) as probe:
+        for node in nodes:
+            host_gpu("/bin/camoufox", True, {"HOME": "/home/u", "CAMOU_CONFIG_1": "{}", **node}, {})
+
+    assert [dict(c.args[2]) for c in probe.call_args_list] == [{"HOME": "/home/u", **node} for node in nodes]
 
 
 def test_a_timed_out_host_gpu_probe_takes_its_browser_down(tmp_path, monkeypatch):

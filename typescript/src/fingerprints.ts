@@ -992,6 +992,15 @@ export const BASELINE_MULTI_TOUCH_POINTS: number =
 export const RECORDED_WINDOW_CHROME: Record<string, [number, number]> =
 	LAUNCHER_CONSTANTS.recordedWindowChrome;
 
+/**
+ * The same for the window a viewport gets, which is never maximized. On GNOME
+ * a normal window has a 26 px shadow at its sides, 23 above and 29 below, and
+ * outerWidth/outerHeight count it; most recorded Linux windows are maximized
+ * and have none.
+ */
+export const VIEWPORT_WINDOW_CHROME: Record<string, [number, number]> =
+	LAUNCHER_CONSTANTS.viewportWindowChrome;
+
 /** A page's size, or a window's position and outer size. */
 export interface Box {
 	x?: number | null;
@@ -1017,7 +1026,7 @@ export function screenFloor(
 	let width = 0;
 	let height = 0;
 	if (viewport) {
-		const [chromeW, chromeH] = RECORDED_WINDOW_CHROME[osKey];
+		const [chromeW, chromeH] = VIEWPORT_WINDOW_CHROME[osKey];
 		width = viewport.width + chromeW;
 		height = viewport.height + chromeH;
 	}
@@ -2250,7 +2259,7 @@ export function generateContextFingerprint({
 		// A preset records its screen but no window: a maximised one, the
 		// available screen less the recorded chrome of the OS it claims.
 		const [chromeW, chromeH] =
-			RECORDED_WINDOW_CHROME[
+			VIEWPORT_WINDOW_CHROME[
 				OS_TO_KEY[
 					targetOsFromPlatform(pyStr(get(config, "navigator.platform", "")))
 				]

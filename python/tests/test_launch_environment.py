@@ -731,3 +731,35 @@ class TestDesktopOnlyWarning:
             warnings.simplefilter("error")
             browser.new_context(viewport={"width": 800, "height": 600}, is_mobile=False)
             browser.new_page()
+
+
+class TestHeadlessLinuxReadsTheDesktop:
+    """Headless Firefox on Linux has no GTK, so its look-and-feel is stand-ins (Firefox blue accent,
+    'sans-serif' system font, a 4 px drag threshold). A headless Linux identity reads the ui.* prefs
+    stock reads on Ubuntu GNOME instead (headless-desktop.json); headed, GTK gives the desktop's."""
+
+    LINUX_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:159.0) Gecko/20100101 Firefox/159.0"
+    WIN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0"
+
+    def _prefs(self, monkeypatch, headless, ua=None, host="lin", **kwargs):
+        monkeypatch.setattr(utils, "_host_os_key", lambda: host)
+        return utils.launch_options(config={"navigator.userAgent": ua or self.LINUX_UA}, headless=headless,
+                                    i_know_what_im_doing=True, **kwargs)["firefox_user_prefs"]
+
+    def test_headless_linux_identity_reads_ubuntu_gnome(self, monkeypatch, isolated_launch_dependencies):
+        prefs = self._prefs(monkeypatch, True)
+        for pref, value in utils.HEADLESS_DESKTOP["lin"]["prefs"].items():
+            assert prefs[pref] == value, pref
+        assert prefs["ui.accentcolor"] == "rgb(233, 84, 32)"
+        assert prefs["ui.font.menu"] == "Ubuntu Sans" and prefs["ui.dragThresholdX"] == 8
+
+    def test_a_callers_pref_wins(self, monkeypatch, isolated_launch_dependencies):
+        prefs = self._prefs(monkeypatch, True, firefox_user_prefs={"ui.accentcolor": "#3584e4"})
+        assert prefs["ui.accentcolor"] == "#3584e4"
+
+    def test_headed_and_other_hosts_and_identities_are_left_alone(self, monkeypatch, isolated_launch_dependencies):
+        for headless, ua, host in ((False, None, "lin"), (True, self.WIN_UA, "lin"), (True, None, "win")):
+            prefs = self._prefs(monkeypatch, headless, ua=ua, host=host)
+            # A Windows identity on Linux has Windows' own accent colour (windowsUiColors).
+            assert prefs.get("ui.accentcolor") != "rgb(233, 84, 32)", (headless, ua, host)
+            assert prefs.get("ui.font.menu") != "Ubuntu Sans" and prefs.get("ui.dragThresholdX") != 8, (headless, ua, host)

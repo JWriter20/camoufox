@@ -238,9 +238,14 @@ def build(win: Stock, lin: Stock, out: Path, version: str, sources: Dict[str, di
             lines.append(f"% override {url} {target} camouos={cv.MANIFEST_OS[os_name]} camoucontent")
     for url, rel in common.items():
         lines.append(f"% override {url} %camoufox-overlay/{rel} camoucontent")
+    # A Windows build registers these names itself, and the packager refuses a second registration.
+    if regs:
+        lines.append("#ifndef XP_WIN")
     for r in regs:
         flags = " ".join([*r["flags"], f"camouos={cv.MANIFEST_OS[r['os']]}"])
         lines.append(f"% {r['kind']} {r['name']} %camoufox-overlay/{r['dir']}/ {flags}")
+    if regs:
+        lines.append("#endif")
     for rel in sorted(jar_files):
         lines.append(f"  camoufox-overlay/{rel} ({rel})")
     (out / "jar.mn").write_text("\n".join(lines) + "\n")

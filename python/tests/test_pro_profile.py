@@ -1088,7 +1088,8 @@ def test_farm_gpu_is_not_the_display_gpu():
     # `gpu` picks headless="virtual-gpu"'s card; the farm opt-out must pass through to the lease.
     kwargs = {"farm_gpu": False}
     assert utils.start_virtual_display(True, False, kwargs) == (None, True)
-    assert kwargs == {"farm_gpu": False}
+    # A host with a GPU also gets the environment a headless launch draws on it with.
+    assert {k: v for k, v in kwargs.items() if k != "env"} == {"farm_gpu": False}
 
 
 def test_a_farm_lease_refuses_a_local_gpu_display(cloud, launch):

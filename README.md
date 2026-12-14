@@ -507,7 +507,8 @@ the identity claim the host's OS, and does the host render on a GPU?
 A software-rendering host never claims a GPU. Firefox reads the name and the
 pixels from one GL context, so a GPU name over software pixels never happens on
 a real machine: with a broken GPU driver, Firefox reports `llvmpipe` too. To
-report a GPU, render on one with `headless="virtual-gpu"`.
+report a GPU, render on one: `headless=True` on Linux does, with
+no display server and whatever `DISPLAY` says.
 
 That is the default. These options override it:
 
@@ -532,15 +533,16 @@ claims the host's OS. Details are in
 | Screenshots leave the page's DOM alone (no caret-hiding style writes) | Launcher |
 | `fill` clicks a text field without focus first, as a person does | Launcher |
 | Mouse moves coalesce per frame as a real mouse's do, spaced as a 125 Hz mouse's | Juggler, `input-coalescing-parity` patch |
+| Mouse events reach the process of the frame under the pointer, cross-site iframes included | `juggler-input-hit-test` patch |
 | A drag fires `drag` at its source with each motion, as GTK does | Juggler, `drag-source-events` patch |
 | Driver calls define no interfaces on the page's window | `isolated-world-global-order` patch |
 | A SOCKS5 proxy with a username and password works, for the launch and per context: the launcher hands the credentials to Juggler, which Playwright alone refuses | Launcher, Juggler |
 | Headless reports a fine pointer, like a desktop | `force-default-pointer` patch |
-| A headless window has the frame, toolbar height and screen of a window on a desktop: a Windows identity's resize border and caption, and pop-ups and maximized windows fitted to the claimed screen's work area instead of headless Firefox's fixed 1366x768 | `windows-window-frame-headless`, `headless-claimed-screen` patches |
+| A headless window has the frame, toolbar height and screen of a window on a desktop: a Windows identity's resize border and caption, a Linux identity's GNOME shadow and titlebar, and pop-ups and maximized windows fitted to the claimed screen's work area instead of headless Firefox's fixed 1366x768 | `windows-window-frame-headless`, `headless-claimed-screen` patches |
 | An identity of another OS reports the light color scheme in a window and headless alike (the claimed OS's out-of-the-box setting; `color_scheme=` or `ui.systemUsesDarkTheme` overrides it). On its own OS the browser follows the desktop | Launcher |
 | `mouse.wheel()` turns notches, as a physical wheel does: 100 px is one notch, each its own event with a native tick | Juggler, `wheel-native-ticks` patch |
 | A press's click count is the identity's OS's, counted from the presses before it; Playwright's `click_count` is ignored. A held key repeats with that OS's delay and interval | Juggler |
-| Juggler's debugger leaves no side effects content can observe | `debugger-invisible-to-content` patch |
+| Juggler's debugger leaves no side effects content can observe, and its scripts are not among the page's requests | `debugger-invisible-to-content`, `debugger-script-load-group` patches |
 | A stack the page captures while a driver call runs its code (`focus`, `dispatch_event`, an `mw:` evaluate) holds only the page's frames, never Juggler's, the isolated world's or the code the `mw:` evaluate compiled; a page function's `caller` is never driver code | Juggler, `debugger-invisible-to-content` patch |
 | Code an `mw:` evaluate runs is named after the document, as an inline script is, never `debugger eval code` | Juggler, `debugger-invisible-to-content` patch |
 | Per-context fingerprint setters are gone before page script runs | `window-setter-seal` patch |
@@ -576,6 +578,7 @@ claims the host's OS. Details are in
 | Recorded real-device presets instead of fpgen | `fingerprint_preset=True` |
 | Timezone, locale, geolocation and WebRTC IP from the proxy's exit IP | `proxy=..., geoip=True` |
 | Locale chosen by the languages spoken in the IP's region | `geoip=True` without `locale` |
+| Headless on the host's GPU, with Ubuntu GNOME's window frame, colors and fonts (Linux) | `headless=True`, `gpu=...` to name the card |
 | Headed browser on a private Xvfb display (Linux) | `headless="virtual"` |
 | Headed browser on a private Xorg display that renders on a named GPU (Linux) | `headless="virtual-gpu"` |
 | Remote Playwright server for other languages | `launch_server()`, `camoufox server` |

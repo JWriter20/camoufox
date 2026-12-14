@@ -214,7 +214,7 @@ index 715019b0dc..468760afad 100644
    static nsCString MakePrefName(const nsAString& key);
    static void SetPrefValue(const nsCString& prefName, const nsCString& value);
 diff --git a/dom/base/nsScreen.cpp b/dom/base/nsScreen.cpp
-index db1b834258..4f6f329e5c 100644
+index db1b834258..3da303395f 100644
 --- a/dom/base/nsScreen.cpp
 +++ b/dom/base/nsScreen.cpp
 @@ -5,6 +5,7 @@
@@ -233,7 +233,7 @@ index db1b834258..4f6f329e5c 100644
  #include "mozilla/widget/ScreenManager.h"
  #include "nsCOMPtr.h"
  #include "nsDeviceContext.h"
-@@ -50,6 +50,22 @@ NS_IMPL_CYCLE_COLLECTION_INHERITED(nsScreen, DOMEventTargetHelper,
+@@ -50,6 +50,29 @@ NS_IMPL_CYCLE_COLLECTION_INHERITED(nsScreen, DOMEventTargetHelper,
                                     mScreenOrientation)
  
  int32_t nsScreen::PixelDepth() {
@@ -242,6 +242,7 @@ index db1b834258..4f6f329e5c 100644
 +  // times faster than stock Firefox's (screen.width 18-24 ns vs 107 ns,
 +  // screen.colorDepth 10-15 vs 93, maxTouchPoints 18 vs 81), a ratio a page
 +  // can time against an untouched getter.
++  bool detached = false;
 +  const int32_t stock = [&]() -> int32_t {
 +    // Return 24 to prevent fingerprinting.
 +    if (ShouldResistFingerprinting(RFPTarget::ScreenPixelDepth)) {
@@ -249,14 +250,20 @@ index db1b834258..4f6f329e5c 100644
 +    }
 +    nsDeviceContext* context = GetDeviceContext();
 +    if (NS_WARN_IF(!context)) {
++      detached = true;
 +      return 24;
 +    }
 +    return context->GetDepth();
 +  }();
++  // Camoufox: a window whose frame was removed has no screen to claim a depth
++  // for; stock answers 24 there on a 30-bit screen too (see GetRect).
++  if (detached) {
++    return stock;
++  }
    // Camoufox: per-context colour depth wins over the global config, so
    // contexts in one process can differ.
    if (uint32_t depth = 0; ScreenDimensionManager::GetColorDepth(
-@@ -60,15 +76,7 @@ int32_t nsScreen::PixelDepth() {
+@@ -60,15 +83,7 @@ int32_t nsScreen::PixelDepth() {
      return value.value();
    if (auto value = MaskConfig::GetUint32("screen.pixelDepth"))
      return value.value();
@@ -273,7 +280,7 @@ index db1b834258..4f6f329e5c 100644
  }
  
  nsPIDOMWindowOuter* nsScreen::GetOuter() const {
-@@ -82,47 +90,86 @@ nsDeviceContext* nsScreen::GetDeviceContext() const {
+@@ -82,47 +97,86 @@ nsDeviceContext* nsScreen::GetDeviceContext() const {
    return nsLayoutUtils::GetDeviceContextForScreenInfo(GetOuter());
  }
  
@@ -378,17 +385,17 @@ index db1b834258..4f6f329e5c 100644
 +  // claim a size for.
 +  if (detached) {
 +    return stock;
-+  }
+   }
+-  return CSSIntRect::FromAppUnitsRounded(context->GetRect());
 +  // Camoufox: per-context size wins over the global config.
 +  if (const auto& spoofed = CamouSpoofed().mRect) {
 +    return *spoofed;
-   }
--  return CSSIntRect::FromAppUnitsRounded(context->GetRect());
++  }
 +  return stock;
  }
  
  CSSIntRect nsScreen::GetAvailRect() {
-@@ -131,81 +178,94 @@ CSSIntRect nsScreen::GetAvailRect() {
+@@ -131,81 +185,94 @@ CSSIntRect nsScreen::GetAvailRect() {
    // must not bypass it.
    const bool availFromResolution =
        ShouldResistFingerprinting(RFPTarget::ScreenAvailToResolution);

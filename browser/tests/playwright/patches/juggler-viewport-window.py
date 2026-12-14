@@ -11,7 +11,7 @@ real window is smaller than the page it shows.
 
 Now the hold gives way to the viewport, and Juggler sizes the window to the
 viewport plus the chrome the claimed OS records (launcher-constants.json
-recordedWindowChrome, which the launcher draws a screen around a viewport
+viewportWindowChrome, which the launcher draws a screen around a viewport
 with). For a Windows and a Linux identity, a viewport larger than the launch
 window, set through new_context(viewport=), new_page(viewport=),
 NewContext(viewport=) and set_viewport_size(), must read:
@@ -51,6 +51,9 @@ def measure(page) -> dict:
     return page.evaluate(MEASURE)
 
 
+COMPACT = 12
+
+
 def judge(name: str, seen: dict, viewport: dict, chrome: list) -> list:
     failures = []
     want_inner = [viewport["width"], viewport["height"]]
@@ -60,7 +63,8 @@ def judge(name: str, seen: dict, viewport: dict, chrome: list) -> list:
     for axis, label in enumerate(("Width", "Height")):
         if seen["inner"][axis] > seen["outer"][axis]:
             failures.append(f"{name}: inner{label} {seen['inner'][axis]} > outer{label} {seen['outer'][axis]} ({seen})")
-    if seen["outer"] != want_outer:
+    # Firefox's toolbars are 12 px shorter on a small screen.
+    if seen["outer"] not in (want_outer, [want_outer[0], want_outer[1] - COMPACT]):
         failures.append(f"{name}: the window is {seen['outer']}, not the viewport in the recorded chrome "
                         f"{chrome}: {want_outer} ({seen})")
     left, top, width, height = seen["avail"]
@@ -76,7 +80,7 @@ def check(os_name: str, binary, headless) -> list:
     from camoufox.sync_api import Camoufox, NewContext
 
     key = {"linux": "lin", "windows": "win", "macos": "mac"}[os_name]
-    chrome = json.loads(CONSTANTS.read_text())["recordedWindowChrome"][key]
+    chrome = json.loads(CONSTANTS.read_text())["viewportWindowChrome"][key]
     seen = {}
     with Camoufox(os=os_name, headless=headless, executable_path=str(binary),
                   screen=Screen(max_width=1366, max_height=768), i_know_what_im_doing=True) as browser:

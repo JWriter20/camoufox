@@ -101,14 +101,14 @@ class TestTheRuleComesFromTheRecords:
 
 
 class TestScreenFloor:
-    def test_viewport_in_the_recorded_chrome_plus_the_taskbar(self):
-        assert fp.screen_floor('lin', VIEWPORT) == (1002, 786)
+    def test_viewport_in_its_window_plus_the_taskbar(self):
+        assert fp.screen_floor('lin', VIEWPORT) == (1052, 837)
         assert fp.screen_floor('win', VIEWPORT) == (1018, 830 + 48)
         assert fp.screen_floor('mac', VIEWPORT) == (1000, 786 + 76)
 
     def test_the_window_has_to_be_on_the_screen_too(self):
         window = {'x': 100, 'y': 20, 'width': 1300, 'height': 700}
-        assert fp.screen_floor('lin', VIEWPORT, window) == (1400, 786)
+        assert fp.screen_floor('lin', VIEWPORT, window) == (1400, 837)
         assert fp.screen_floor('lin', None, window) == (1400, 720)
 
     def test_a_drawn_screen_holds_the_floor(self):
@@ -300,7 +300,7 @@ def _config(options):
 class TestPersistentLaunchIsDrawnAroundItsViewport:
     @pytest.mark.parametrize('os_name, key', [('linux', 'lin'), ('windows', 'win'), ('macos', 'mac')])
     def test_window_and_screen_hold_the_viewport(self, os_name, key):
-        chrome_w, chrome_h = fp.RECORDED_WINDOW_CHROME[key]
+        chrome_w, chrome_h = fp.VIEWPORT_WINDOW_CHROME[key]
         for _ in range(5):
             with _host(), warnings.catch_warnings():
                 warnings.simplefilter('ignore')
@@ -330,7 +330,7 @@ class TestPersistentLaunchIsDrawnAroundItsViewport:
             warnings.simplefilter('ignore')
             options = utils.launch_options(os='windows', headless=True, i_know_what_im_doing=True, viewport=VIEWPORT)
         config = _config(options)
-        chrome_w, chrome_h = fp.RECORDED_WINDOW_CHROME['win']
+        chrome_w, chrome_h = fp.VIEWPORT_WINDOW_CHROME['win']
         assert (config['window.outerWidth'], config['window.outerHeight']) == (1000 + chrome_w, 700 + chrome_h)
         assert (config['screen.width'], config['screen.height']) == kept
         assert config['screen.availHeight'] >= 700 + chrome_h

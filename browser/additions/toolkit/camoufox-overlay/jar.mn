@@ -56,8 +56,10 @@ toolkit.jar:
 % override chrome://global/content/printPageSetup.xhtml %camoufox-overlay/absent camouos=linux camoucontent
 % override chrome://browser/content/parent/ext-browser.js %camoufox-overlay/stock/chrome/browser/content/parent/ext-browser.js camoucontent
 % override chrome://browser/content/parent/ext-tabs.js %camoufox-overlay/stock/chrome/browser/content/parent/ext-tabs.js camoucontent
+#ifndef XP_WIN
 % content gfxsanity %camoufox-overlay/windows/register/content/gfxsanity/ camouos=winnt
 % resource gfxsanity %camoufox-overlay/windows/register/resource/gfxsanity/ camouos=winnt
+#endif
   camoufox-overlay/linux/chrome/browser/content/aboutSessionRestore.xhtml (linux/chrome/browser/content/aboutSessionRestore.xhtml)
   camoufox-overlay/linux/chrome/browser/content/browser.xhtml (linux/chrome/browser/content/browser.xhtml)
   camoufox-overlay/linux/chrome/browser/content/downloads/contentAreaDownloadsView.xhtml (linux/chrome/browser/content/downloads/contentAreaDownloadsView.xhtml)

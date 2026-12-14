@@ -17,8 +17,10 @@ What PASS means:
       no `error`; a Windows identity's voice fires a `sentence` boundary and a
       `word` boundary at each word's start in between, as SAPI does
       (windows/SapiService.cpp; stock Firefox 158 on win-i9 fires `boundary`
-      for a one-word utterance, cfparity contracts.speech). A Linux identity's
-      fires none, as speech-dispatcher's;
+      for a one-word utterance, cfparity contracts.speech). A Mac identity's
+      fires `word` boundaries only, as AVSpeechSynthesizer does, its older
+      voices with the punctuation apart. A Linux identity's fires none, as
+      speech-dispatcher's;
     * `end` arrives about as long after `start` as the text takes to say at
       ~150 words per minute (2s here), not in the same tick.
 
@@ -34,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import resolve_binary  # noqa: E402
 
 TEXT = "aaa bbb cc dd eee ffff"  # 25 chars at 12.5 chars/s = 2.0s; words at 0,4,8,11,14,18
-PROBE = """async (text) => {
+PROBE = """async ([text, uri]) => {
   let voices = speechSynthesis.getVoices();
   if (!voices.length) {
     await new Promise(r => { speechSynthesis.onvoiceschanged = r; setTimeout(r, 3000); });
@@ -42,7 +44,8 @@ PROBE = """async (text) => {
   }
   if (!voices.length) return {voices: 0};
   const u = new SpeechSynthesisUtterance(text);
-  u.voice = voices[0];
+  u.voice = uri ? voices.find(v => v.voiceURI.startsWith(uri)) : voices[0];
+  if (!u.voice) return {voices: voices.length, events: [], missing: uri};
   const events = [];
   const t0 = performance.now();
   const done = new Promise(resolve => {
@@ -52,7 +55,7 @@ PROBE = """async (text) => {
         if (type === 'end' || type === 'error') resolve();
       });
     }
-    setTimeout(resolve, 10000);
+    setTimeout(resolve, 25000);
   });
   speechSynthesis.speak(u);
   await done;
@@ -60,7 +63,7 @@ PROBE = """async (text) => {
 }"""
 
 
-async def speak(claimed, text=TEXT):
+async def speak(claimed, text=TEXT, uri=None):
     from camoufox.async_api import AsyncCamoufox
 
     # An unreachable speech-dispatcher socket: the host backend fails to start,
@@ -70,7 +73,7 @@ async def speak(claimed, text=TEXT):
                              executable_path=str(resolve_binary())) as browser:
         page = await browser.new_page()
         await page.goto("about:blank")
-        return await page.evaluate(PROBE, text)
+        return await page.evaluate(PROBE, [text, uri])
 
 
 WINDOWS_BOUNDARIES = ["sentence@0+22", "word@0+3", "word@4+3", "word@8+2", "word@11+2", "word@14+3", "word@18+4"]
@@ -79,6 +82,19 @@ WINDOWS_BOUNDARIES = ["sentence@0+22", "word@0+3", "word@4+3", "word@8+2", "word
 STOCK_TEXT = "don't stop-now, 3.14 ok. Fine"
 STOCK_BOUNDARIES = ["sentence@0+24", "word@0+5", "word@6+8", "word@16+4", "word@16+4", "word@16+4", "word@16+4",
                     "word@21+2", "sentence@25+4", "word@25+4"]
+# Stock Firefox 159 on a Mac mini (macOS 26, rate 1): Samantha, and Fred of the older voices. No "sentence";
+# `end` carries the last boundary's charIndex.
+MAC_TEXT = 'Hello world. This is a test, stop-now, "quoted" (paren) 3.14 and 1,234 costs $5.50! Really?'
+MAC_BOUNDARIES = ["word@0+5", "word@6+6", "word@13+4", "word@18+2", "word@21+1", "word@23+5", "word@29+9",
+                  "word@39+8", "word@48+7", "word@56+4", "word@61+3", "word@65+5", "word@71+5", "word@77+6",
+                  "word@84+7"]
+MAC_CLASSIC_BOUNDARIES = ["word@0+5", "word@6+5", "word@11+1", "word@13+4", "word@18+2", "word@21+1",
+                          "word@23+4", "word@27+1", "word@29+4", "word@34+3", "word@37+1", "word@40+6",
+                          "word@48+1", "word@49+5", "word@54+1", "word@56+1", "word@57+1", "word@58+1",
+                          "word@59+1", "word@61+3", "word@65+1", "word@66+1", "word@67+1", "word@68+1",
+                          "word@69+1", "word@71+5", "word@78+1", "word@77+1", "word@79+1", "word@80+2",
+                          "word@82+1", "word@84+6", "word@90+1"]
+MAC_VOICES = {"urn:moz-tts:osx:com.apple.voice.": MAC_BOUNDARIES, "urn:moz-tts:osx:com.apple.speech.synthesis.voice.": MAC_CLASSIC_BOUNDARIES}
 
 
 async def main() -> int:
@@ -103,11 +119,22 @@ async def main() -> int:
         failures.append(f"claiming windows, {STOCK_TEXT!r}: expected {['start', *STOCK_BOUNDARIES, 'end']}, got {kinds}")
     elif got["events"][0][1] < 50:
         failures.append(f"claiming windows: start came {got['events'][0][1]}ms after speak(), SAPI's comes ~100ms later")
+    for uri, boundaries in MAC_VOICES.items():
+        got = await speak("macos", MAC_TEXT, uri)
+        print(f"  macos    {got}")
+        if got.get("missing"):
+            failures.append(f"claiming macos: no voice starts with {uri}, so it was not tested")
+            continue
+        kinds = [kind for kind, _ in got["events"]]
+        if kinds != ["start", *boundaries, "end"]:
+            failures.append(f"claiming macos, {uri}: expected {['start', *boundaries, 'end']}, got {kinds}")
+        elif not 8000 <= got["events"][-1][1] <= 16000:  # stock: 10.7 s (Samantha), 12.8 s (Fred)
+            failures.append(f"claiming macos, {uri}: end came after {got['events'][-1][1]} ms, stock's after 11-13 s")
     for failure in failures:
         print(f"  FAIL: {failure}")
     if failures:
         return 1
-    print("  PASS: start, Windows's word boundaries for a Windows voice only, then end about 2s later, no error")
+    print("  PASS: start, each OS's own word boundaries, then end about 2s later, no error")
     return 0
 
 

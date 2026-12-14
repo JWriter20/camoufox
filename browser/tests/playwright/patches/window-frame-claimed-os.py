@@ -18,6 +18,7 @@ and keeps the real one for placing the window.
 """
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -30,6 +31,12 @@ GEOMETRY = ("() => [outerWidth, outerHeight, innerWidth, innerHeight, "
 CASES = [("windows", 2.5, 6.4), ("windows", 1.0, 8.0), ("linux", 2.5, None)]
 
 
+# In a GNOME session GTK draws the window's frame itself on the virtual display
+# too (5 device pixels), where CI's bare one has none.
+ENV = {k: v for k, v in os.environ.items()
+       if k not in ("XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION")}
+
+
 async def probe(binary, os_name, dpr):
     from camoufox.async_api import AsyncCamoufox
 
@@ -37,7 +44,7 @@ async def probe(binary, os_name, dpr):
               "window.screenX": 0, "window.screenY": 0,
               "screen.width": 1382, "screen.height": 864, "screen.availWidth": 1382, "screen.availHeight": 816}
     async with AsyncCamoufox(headless="virtual", os=os_name, executable_path=str(binary),
-                             config=config, i_know_what_im_doing=True) as browser:
+                             config=config, env=dict(ENV), i_know_what_im_doing=True) as browser:
         page = await browser.new_page()
         await page.goto("about:blank")
         await page.wait_for_timeout(6000)  # past the launcher's startup size hold

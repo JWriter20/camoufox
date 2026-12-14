@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
+const {usesSystemProxy} = ChromeUtils.importESModule('resource://gre/modules/juggler/SystemProxy.js');
 const {Preferences} = ChromeUtils.importESModule("resource://gre/modules/Preferences.sys.mjs");
 const {ContextualIdentityService} = ChromeUtils.importESModule("moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs");
 const {NetUtil} = ChromeUtils.importESModule('resource://gre/modules/NetUtil.sys.mjs');
@@ -110,24 +111,6 @@ function recordProxied(owner, carriesDoH = false) {
   // links on this machine's resolver until then. A proxy that carries DoH is
   // the network, as with no proxy: prefetches are resolved by DoH through it.
   Services.prefs.getDefaultBranch('network.dns.').setBoolPref(carriesDoH ? 'prefetch_via_proxy' : 'disablePrefetch', true);
-}
-
-// A system proxy is not in network.proxy.* either, and a content process
-// cannot ask the OS for it.
-function usesSystemProxy() {
-  if (Services.prefs.getIntPref('network.proxy.type') !== 5)
-    return false;
-  const settings = Cc['@mozilla.org/system-proxy-settings;1'].getService(Ci.nsISystemProxySettings);
-  if (settings.PACURI)
-    return true;
-  try {
-    return settings.getProxyForURI('https://camoufox.invalid/', 'https', 'camoufox.invalid', 443) !== 'DIRECT';
-  } catch (e) {
-    // This is how Linux answers when no proxy is set.
-    if (e.result === Cr.NS_ERROR_FAILURE)
-      return false;
-    throw e;
-  }
 }
 
 // Camoufox: every juggler browser context is a Firefox container. A PUBLIC
@@ -270,7 +253,10 @@ export class TargetRegistry {
     this._proxiesWithClashingAuthCacheKeys = new Set();
     this._browserProxy = null;
     this._launchProxyAuth = readLaunchProxyAuth();
-    if (usesSystemProxy())
+    // A system proxy is not in network.proxy.* either, and a content process
+    // cannot ask the OS for it.
+    const systemProxySettings = Cc['@mozilla.org/system-proxy-settings;1']?.getService(Ci.nsISystemProxySettings);
+    if (usesSystemProxy(Services.prefs.getIntPref('network.proxy.type'), systemProxySettings))
       recordProxied('browser');
 
     // Cleanup containers from previous runs (if any)
@@ -582,14 +568,17 @@ export class TargetRegistry {
     return this._browserIdToTarget.get(browserId);
   }
 
-  // Called from JugglerFrameParent.actorCreated for every main-frame
-  // WindowGlobalParent. Records the actor and binds it to its PageTarget if the
-  // target already exists; if not, PageTarget's constructor will bind it later.
+  // Called from JugglerFrameParent.actorCreated for every WindowGlobalParent,
+  // and when a page comes back from the bfcache. Records a main frame's actor
+  // and binds it to its PageTarget if the target already exists; if not,
+  // PageTarget's constructor will bind it later. A page has its target before
+  // it can have a frame in another process.
   onActorCreated(actor) {
-    // Only interested in main frames for now.
-    if (actor.browsingContext.parent)
-      return;
     const browserId = actor.browsingContext.browserId;
+    if (actor.browsingContext.parent) {
+      this._browserIdToTarget.get(browserId)?.setFrameActor(actor);
+      return;
+    }
     this._browserIdToActor.set(browserId, actor);
     const target = this._browserIdToTarget.get(browserId);
     target?.setActor(actor);
@@ -606,12 +595,82 @@ export class TargetRegistry {
           this._browserIdToActor.delete(id);
         }
       }
+      for (const target of this._browserIdToTarget.values())
+        target.removeActor(actor);
       return;
     }
     const target = this._browserIdToTarget.get(browserId);
     target?.removeActor(actor);
     if (this._browserIdToActor.get(browserId) === actor)
       this._browserIdToActor.delete(browserId);
+  }
+}
+
+// A cross-site iframe's end of the page: the channel to the agents in the
+// iframe's process. It outlives the process, as the page's own channel does.
+class FrameHost {
+  constructor(target, frameId) {
+    this._frameId = frameId;
+    this._channel = new SimpleChannel(`browser::page[${target.id()}]::${frameId}`, `target-${target.id()}-${helper.generateId()}`);
+    this._actor = null;
+    this._reported = false;
+    this._gone = new Promise((_, reject) => this._reject = reject);
+    this._gone.catch(() => {});
+  }
+
+  frameId() {
+    return this._frameId;
+  }
+
+  channel() {
+    return this._channel;
+  }
+
+  isReported() {
+    return this._reported;
+  }
+
+  windowGlobal() {
+    return this._actor?.manager;
+  }
+
+  // The parent's process reports the frame; only then can what is in it be
+  // told. The other end holds its messages until this one is bound.
+  setReported() {
+    if (this._reported)
+      return;
+    this._reported = true;
+    if (this._actor)
+      this._channel.bindToActor(this._actor);
+  }
+
+  setActor(actor) {
+    this._actor = actor;
+    if (this._reported)
+      this._channel.bindToActor(actor);
+  }
+
+  // Is the frame's document still in this process?
+  isCurrent() {
+    return !!this._actor?.manager?.isCurrentGlobal;
+  }
+
+  removeActor(actor) {
+    if (this._actor !== actor)
+      return false;
+    this._actor = null;
+    this._channel.resetTransport();
+    return true;
+  }
+
+  // The promise, or a rejection once the frame is gone from this process.
+  settled(promise) {
+    return Promise.race([promise, this._gone]);
+  }
+
+  dispose() {
+    this._reject(new Error(`Frame ${this._frameId} is gone`));
+    this._channel.dispose();
   }
 }
 
@@ -634,6 +693,9 @@ export class PageTarget {
     this._actor = undefined;
     this._actorSequenceNumber = 0;
     this._channel = new SimpleChannel(`browser::page[${this._targetId}]`, 'target-' + this._targetId);
+    // Frames whose document lives in another process than their parent's, by
+    // frame id (FrameHost).
+    this._frameHosts = new Map();
     this._videoRecordingInfo = undefined;
     this._screencastRecordingInfo = undefined;
     this._dialogs = new Map();
@@ -655,6 +717,13 @@ export class PageTarget {
       helper.addProgressListener(tab.linkedBrowser, navigationListener, Ci.nsIWebProgress.NOTIFY_LOCATION),
       helper.addEventListener(this._linkedBrowser, 'DOMModalDialogClosed', event => this._updateModalDialogs()),
       helper.addEventListener(this._linkedBrowser, 'WillChangeBrowserRemoteness', event => this._willChangeBrowserRemoteness()),
+      // A page that changes process, or comes back from the bfcache, has another
+      // BrowsingContext. CanonicalBrowsingContext::ReplacedBy carries over some
+      // of the overrides, and a cached page's are as old as the page.
+      helper.addEventListener(this._linkedBrowser, 'XULFrameLoaderCreated', event => {
+        if (event.target === this._linkedBrowser)
+          this.updateOverridesForBrowsingContext();
+      }),
     ];
 
     this._disposed = false;
@@ -742,7 +811,64 @@ export class PageTarget {
     this._channel.bindToActor(actor);
   }
 
+  // A frame's document: in its parent's process, whose agents follow it, or
+  // the root of a process of its own, which gets a channel of its own.
+  setFrameActor(actor) {
+    const frameId = helper.browsingContextToFrameId(actor.browsingContext);
+    if (!actor.manager.isProcessRoot) {
+      this.removeFrameHost(frameId);
+      return;
+    }
+    let host = this._frameHosts.get(frameId);
+    if (!host) {
+      host = new FrameHost(this, frameId);
+      this._frameHosts.set(frameId, host);
+      this.emit(PageTarget.Events.FrameHostCreated, host);
+    }
+    actor.actorName = `browser::page[${this.id()}]::${frameId}/${this.nextActorSequenceNumber()}`;
+    host.setActor(actor);
+  }
+
+  frameHosts() {
+    return [...this._frameHosts.values()];
+  }
+
+  frameHost(frameId) {
+    return this._frameHosts.get(frameId);
+  }
+
+  removeFrameHost(frameId) {
+    const host = this._frameHosts.get(frameId);
+    if (!host)
+      return;
+    this._frameHosts.delete(frameId);
+    this.emit(PageTarget.Events.FrameHostDestroyed, host);
+    host.dispose();
+  }
+
+  // Calls the page's agents in every process that has a part of it.
+  _broadcast(method, ...args) {
+    const ignore = e => void e;
+    return Promise.all([
+      this._channel.connect('').send(method, ...args).catch(ignore),
+      // A frame's process may go before it answers. One that is not heard yet
+      // gets the call with the rest.
+      ...this.frameHosts().map(host => {
+        const answer = host.settled(host.channel().connect('').send(method, ...args)).catch(ignore);
+        return host.isReported() ? answer : undefined;
+      }),
+    ]);
+  }
+
   removeActor(actor) {
+    for (const host of this._frameHosts.values()) {
+      if (host.removeActor(actor)) {
+        // Nobody was told of it.
+        if (!host.isReported())
+          this.removeFrameHost(host.frameId());
+        return;
+      }
+    }
     // Note: the order between setActor and removeActor is non-deterministic.
     // Therefore we check that we are still bound to the actor that is being removed.
     if (this._actor !== actor)
@@ -903,6 +1029,13 @@ export class PageTarget {
       // identity's outer size for its first 5 s, so a context's viewport larger
       // than the launch window overflowed it: a page read innerHeight 700 in an
       // outerHeight 699 window, which no real window can (viewport-fits-screen.py).
+      // A window with a viewport is a normal one, as the driver sizes it. The
+      // measurement below waits for its frame to be one too.
+      if (this._window.windowState === this._window.STATE_MAXIMIZED) {
+        const normal = helper.awaitEvent(this._window, 'sizemodechange');
+        this._window.restore();
+        await normal;
+      }
       const thisChrome = [this._window.outerWidth - this._window.innerWidth,
                           this._window.outerHeight - this._window.innerHeight + toolbarTop];
       const [chromeWidth, chromeHeight] = claimedWindowChrome(thisChrome);
@@ -975,7 +1108,7 @@ export class PageTarget {
   async setInterceptFileChooserDialog(enabled) {
     this.crossProcessCookie.interceptFileChooserDialog = enabled;
     this._updateCrossProcessCookie();
-    await this._channel.connect('').send('setInterceptFileChooserDialog', enabled).catch(e => {});
+    await this._broadcast('setInterceptFileChooserDialog', enabled);
   }
 
   async setViewportSize(viewportSize) {
@@ -1042,7 +1175,7 @@ export class PageTarget {
   }
 
   async ensurePermissions() {
-    await this._channel.connect('').send('ensurePermissions', {}).catch(e => void e);
+    await this._broadcast('ensurePermissions', {});
   }
 
   async setInitScripts(scripts) {
@@ -1053,17 +1186,17 @@ export class PageTarget {
   }
 
   async pushInitScripts() {
-    await this._channel.connect('').send('setInitScripts', [...this._browserContext.crossProcessCookie.initScripts, ...this.crossProcessCookie.initScripts]).catch(e => void e);
+    await this._broadcast('setInitScripts', [...this._browserContext.crossProcessCookie.initScripts, ...this.crossProcessCookie.initScripts]);
   }
 
   async addBinding(worldName, name, script) {
     this.crossProcessCookie.bindings.push({ worldName, name, script });
     this._updateCrossProcessCookie();
-    await this._channel.connect('').send('addBinding', { worldName, name, script }).catch(e => void e);
+    await this._broadcast('addBinding', { worldName, name, script });
   }
 
   async applyContextSetting(name, value) {
-    await this._channel.connect('').send('applyContextSetting', { name, value }).catch(e => void e);
+    await this._broadcast('applyContextSetting', { name, value });
   }
 
   async hasFailedToOverrideTimezone() {
@@ -1336,6 +1469,8 @@ export class PageTarget {
 }
 
 PageTarget.Events = {
+  FrameHostCreated: Symbol('PageTarget.FrameHostCreated'),
+  FrameHostDestroyed: Symbol('PageTarget.FrameHostDestroyed'),
   ScreencastStarted: Symbol('PageTarget.ScreencastStarted'),
   ScreencastFrame: Symbol('PageTarget.ScreencastFrame'),
   Crashed: Symbol('PageTarget.Crashed'),
@@ -1752,10 +1887,11 @@ function dirPath(path) {
 
 // Camoufox: what a real browser window adds around its page, [width, height]
 // in CSS px, for the OS the identity claims (navigator.platform). Kept equal to
-// recordedWindowChrome in python/src/camoufox/launcher-constants.json, which the
-// launcher draws a screen around a viewport with; viewport-fits-screen.py
-// checks the two agree. This build's own chrome is used where it is larger, so
-// the page is never cut off by the window, and where nothing is claimed.
+// recordedWindowChrome in python/src/camoufox/launcher-constants.json. This
+// build's own chrome is used where it is larger, so the page is never cut off
+// by the window, and where nothing is claimed. On Linux that is GNOME's frame
+// and toolbars, [52, 137] (viewportWindowChrome), which the launcher draws a
+// screen around a viewport with; viewport-fits-screen.py checks that it fits.
 const RECORDED_WINDOW_CHROME = {win: [18, 130], mac: [0, 86], lin: [2, 86]};
 
 function claimedWindowChrome(thisChrome) {

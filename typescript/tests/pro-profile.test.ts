@@ -1489,7 +1489,9 @@ describe.runIf(modelReady)("launchOptions with a lease's sections", () => {
 			null,
 			true,
 		]);
-		expect(options).toEqual({ farm_gpu: false });
+		// A host with a GPU also gets the environment a headless launch draws on it with.
+		const { env: _env, ...rest } = options;
+		expect(rest).toEqual({ farm_gpu: false });
 	});
 
 	it("refuses a local GPU display for a farm lease", async () => {

@@ -914,6 +914,12 @@ BASELINE_MULTI_TOUCH_POINTS: int = LAUNCHER_CONSTANTS['baselineMultiTouchPoints'
 # tests/test_viewport_fit.py derives these from the model again.
 RECORDED_WINDOW_CHROME: Dict[str, List[int]] = LAUNCHER_CONSTANTS['recordedWindowChrome']
 
+# The same for the window a viewport gets, which is never maximized. On GNOME a
+# normal window has a 26 px shadow at its sides, 23 above and 29 below, and
+# outerWidth/outerHeight count it; most recorded Linux windows are maximized
+# and have none.
+VIEWPORT_WINDOW_CHROME: Dict[str, List[int]] = LAUNCHER_CONSTANTS['viewportWindowChrome']
+
 
 def screen_floor(
     os_key: str,
@@ -930,7 +936,7 @@ def screen_floor(
     """
     width = height = 0
     if viewport:
-        chrome_w, chrome_h = RECORDED_WINDOW_CHROME[os_key]
+        chrome_w, chrome_h = VIEWPORT_WINDOW_CHROME[os_key]
         width, height = viewport['width'] + chrome_w, viewport['height'] + chrome_h
     if window:
         width = max(width, max(0, window.get('x') or 0) + window['width'])
@@ -1961,7 +1967,7 @@ def generate_context_fingerprint(
     if dpr and not all(inner) and all(avail):
         # A preset records its screen but no window: a maximised one, the
         # available screen less the recorded chrome of the OS it claims.
-        chrome_w, chrome_h = RECORDED_WINDOW_CHROME[
+        chrome_w, chrome_h = VIEWPORT_WINDOW_CHROME[
             OS_KEYS[platform_to_os(config.get('navigator.platform', ''))]
         ]
         inner = (avail[0] - chrome_w, avail[1] - chrome_h)

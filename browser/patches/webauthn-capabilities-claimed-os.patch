@@ -1,30 +1,5 @@
-Camoufox: PublicKeyCredential.getClientCapabilities() answers for the claimed OS.
-
-Stock Firefox fixes six of its capabilities at compile time by OS
-(dom/webauthn/PublicKeyCredential.cpp): largeBlob, hybridTransport,
-passkeyPlatformAuthenticator and userVerifyingPlatformAuthenticator are true on
-Windows and macOS and false on Linux; credentialProtectionPolicy and
-enforceCredentialProtectionPolicy are false on macOS only. A Linux build
-claiming Windows therefore answered Linux's table. Measured (cfparity cross-os,
-headed, 2026-10-30): stock Firefox 158.0.1 on win-i9 true for the four, Camoufox
-Pro on Linux claiming that machine false. isUserVerifyingPlatformAuthenticator-
-Available() already matches (false on both: it asks the platform at run time).
-
-The values follow the caller's context's navigator.platform
-(NavigatorManager::GetSpoofedOS), else the host's own.
-
-diff --git a/dom/webauthn/moz.build b/dom/webauthn/moz.build
---- a/dom/webauthn/moz.build
-+++ b/dom/webauthn/moz.build
-@@ -64,6 +64,7 @@
- FINAL_LIBRARY = "xul"
- 
- LOCAL_INCLUDES += [
-+    "/camoucfg",
-     "/dom/base",
-     "/dom/crypto",
-     "/js/xpconnect/src",
 diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCredential.cpp
+index a5c4ebb517..b769bd64bb 100644
 --- a/dom/webauthn/PublicKeyCredential.cpp
 +++ b/dom/webauthn/PublicKeyCredential.cpp
 @@ -4,6 +4,7 @@
@@ -49,8 +24,8 @@ diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCreden
  
  #ifdef MOZ_WIDGET_ANDROID
  #  include "mozilla/MozPromise.h"
-@@ -122,6 +126,23 @@
-   return promise.forget();
+@@ -98,6 +102,23 @@ void PublicKeyCredential::SetAssertionResponse(
+   mAssertionResponse = aAssertionResponse;
  }
  
 +// Camoufox: stock decides the platform-dependent capabilities below at compile
@@ -71,9 +46,21 @@ diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCreden
 +}
 +
  /* static */
- already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(
-     GlobalObject& aGlobal, ErrorResult& aError) {
-@@ -144,6 +165,17 @@
+ already_AddRefed<Promise>
+ PublicKeyCredential::IsUserVerifyingPlatformAuthenticatorAvailable(
+@@ -117,7 +138,10 @@ PublicKeyCredential::IsUserVerifyingPlatformAuthenticatorAvailable(
+ 
+   RefPtr<WebAuthnHandler> handler =
+       window->Navigator()->Credentials()->GetWebAuthnHandler();
+-  handler->IsUVPAA(promise);
++  // Camoufox: stock macOS always has one (MacOSWebAuthnService::GetIsUVPAA), but
++  // only a build signed with Apple's web-browser entitlement gets that service.
++  handler->IsUVPAA(promise,
++                   CapabilitiesOS(aGlobal) == MaskConfig::SpoofedOS::MacOS);
+ 
+   return promise.forget();
+ }
+@@ -144,6 +168,17 @@ already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(
    //
    Record<nsString, bool> capabilities;
  
@@ -91,7 +78,7 @@ diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCreden
    auto entry = capabilities.Entries().AppendElement();
    entry->mKey = u"conditionalCreate"_ns;
    entry->mValue = false;
-@@ -176,19 +208,11 @@
+@@ -176,19 +211,11 @@ already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(
  
    entry = capabilities.Entries().AppendElement();
    entry->mKey = u"extension:credentialProtectionPolicy"_ns;
@@ -113,7 +100,7 @@ diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCreden
  
    // Bug 1844448: support the credBlob extension.
    // entry = capabilities.Entries().AppendElement();
-@@ -201,11 +225,7 @@
+@@ -201,11 +228,7 @@ already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(
  
    entry = capabilities.Entries().AppendElement();
    entry->mKey = u"extension:largeBlob"_ns;
@@ -126,7 +113,7 @@ diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCreden
  
    entry = capabilities.Entries().AppendElement();
    entry->mKey = u"extension:minPinLength"_ns;
-@@ -217,19 +237,11 @@
+@@ -217,19 +240,11 @@ already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(
  
    entry = capabilities.Entries().AppendElement();
    entry->mKey = u"hybridTransport"_ns;
@@ -148,7 +135,7 @@ diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCreden
  
    entry = capabilities.Entries().AppendElement();
    entry->mKey = u"relatedOrigins"_ns;
-@@ -249,11 +261,7 @@
+@@ -249,11 +264,7 @@ already_AddRefed<Promise> PublicKeyCredential::GetClientCapabilities(
  
    entry = capabilities.Entries().AppendElement();
    entry->mKey = u"userVerifyingPlatformAuthenticator"_ns;
@@ -161,3 +148,57 @@ diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCreden
  
    promise->MaybeResolve(capabilities);
    return promise.forget();
+diff --git a/dom/webauthn/WebAuthnHandler.cpp b/dom/webauthn/WebAuthnHandler.cpp
+index 50127a8e06..9d5cfb6c7a 100644
+--- a/dom/webauthn/WebAuthnHandler.cpp
++++ b/dom/webauthn/WebAuthnHandler.cpp
+@@ -675,7 +675,7 @@ void WebAuthnHandler::Store(const Credential& aCredential,
+   aPromise->MaybeReject(NS_ERROR_DOM_NOT_SUPPORTED_ERR);
+ }
+ 
+-void WebAuthnHandler::IsUVPAA(const RefPtr<Promise>& aPromise) {
++void WebAuthnHandler::IsUVPAA(const RefPtr<Promise>& aPromise, bool aAlways) {
+   if (!MaybeCreateActor()) {
+     aPromise->MaybeReject(NS_ERROR_DOM_OPERATION_ERR);
+     return;
+@@ -683,11 +683,11 @@ void WebAuthnHandler::IsUVPAA(const RefPtr<Promise>& aPromise) {
+ 
+   mActor->SendRequestIsUVPAA()->Then(
+       GetCurrentSerialEventTarget(), __func__,
+-      [promise = RefPtr{aPromise}](
++      [promise = RefPtr{aPromise}, aAlways](
+           const PWebAuthnTransactionChild::RequestIsUVPAAPromise::
+               ResolveOrRejectValue& aValue) {
+         if (aValue.IsResolve()) {
+-          promise->MaybeResolve(aValue.ResolveValue());
++          promise->MaybeResolve(aAlways || aValue.ResolveValue());
+         } else {
+           promise->MaybeReject(NS_ERROR_DOM_NOT_ALLOWED_ERR);
+         }
+diff --git a/dom/webauthn/WebAuthnHandler.h b/dom/webauthn/WebAuthnHandler.h
+index 270b53f223..7b59f40a4f 100644
+--- a/dom/webauthn/WebAuthnHandler.h
++++ b/dom/webauthn/WebAuthnHandler.h
+@@ -94,7 +94,9 @@ class WebAuthnHandler final : public AbortFollower {
+ 
+   void Store(const Credential& aCredential, const RefPtr<Promise>& aPromise);
+ 
+-  void IsUVPAA(const RefPtr<Promise>& aPromise);
++  // Camoufox: aAlways answers true whatever this build's service says, after the
++  // same round trip.
++  void IsUVPAA(const RefPtr<Promise>& aPromise, bool aAlways = false);
+ 
+   void ActorDestroyed();
+ 
+diff --git a/dom/webauthn/moz.build b/dom/webauthn/moz.build
+index 20671238d9..555495496f 100644
+--- a/dom/webauthn/moz.build
++++ b/dom/webauthn/moz.build
+@@ -64,6 +64,7 @@ include("/ipc/chromium/chromium-config.mozbuild")
+ FINAL_LIBRARY = "xul"
+ 
+ LOCAL_INCLUDES += [
++    "/camoucfg",
+     "/dom/base",
+     "/dom/crypto",
+     "/js/xpconnect/src",

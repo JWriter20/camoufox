@@ -51,7 +51,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import launch_kwargs  # noqa: E402
+from helpers import hidden_display, launch_kwargs  # noqa: E402
 
 EXPECTED = {
     "intel": {
@@ -124,7 +124,7 @@ def host_vendor() -> str:
 def render(**kwargs) -> dict:
     from camoufox.sync_api import Camoufox
 
-    with Camoufox(**launch_kwargs(os="linux", **kwargs)) as browser:
+    with Camoufox(**launch_kwargs(os="linux", headless=False, **kwargs)) as browser:
         page = browser.new_page()
         # WebCodecs needs a secure context; about:blank is not one.
         page.route(PAGE, lambda route: route.fulfill(body="<p>x</p>", content_type="text/html"))
@@ -160,7 +160,7 @@ def probe(**kwargs) -> dict:
         else:
             route.fulfill(status=404)
 
-    with Camoufox(**launch_kwargs(os="linux", **kwargs)) as browser:
+    with Camoufox(**launch_kwargs(os="linux", headless=False, **kwargs)) as browser:
         page = browser.new_page()
         page.route(PAGE + "**", serve)
         with page.expect_request(lambda r: r.method == "POST", timeout=240_000) as posted:
@@ -181,6 +181,13 @@ def main() -> int:
         print(f"FAIL: needs an Intel, AMD or ARM64 host, not {platform.machine()} {platform.processor()!r}")
         return 1
 
+    # On a virtual display the GPU is llvmpipe, which any CPU can sit beside. Headless claims the host's
+    # card, and a card that is part of a CPU (AMD's) contradicts the other vendors.
+    with hidden_display():
+        return check(host)
+
+
+def check(host: str) -> int:
     seen = {v: render(cpu={"manufacturer": v}) for v in EXPECTED}
     failures = []
     for vendor, got in seen.items():

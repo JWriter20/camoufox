@@ -92,6 +92,7 @@ export const DATA_FILES: readonly string[] = [
 	"font-prefs.json",
 	"fonts.json",
 	"fpgen.yml",
+	"headless-desktop.json",
 	"launcher-constants.json",
 	"media-devices.json",
 	"pro-release-public-keys.json",
@@ -142,6 +143,7 @@ export interface LauncherConstants {
 	baselineTaskbarHeight: Record<"win" | "mac" | "lin", number>;
 	baselineMultiTouchPoints: number;
 	recordedWindowChrome: Record<"win" | "mac" | "lin", [number, number]>;
+	viewportWindowChrome: Record<"win" | "mac" | "lin", [number, number]>;
 	windowsUiColors: Record<string, string>;
 	cachePrefs: Record<string, any>;
 	proxyDohPrefs: Record<string, any>;
