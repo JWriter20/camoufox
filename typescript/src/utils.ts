@@ -560,6 +560,32 @@ function isDir(p: string): boolean {
 	}
 }
 
+/** The camoufox.cfg pref a build with native headless rendering sets. */
+const NATIVE_HEADLESS_PREF = "layers.gpu-process.allow-headless";
+
+/**
+ * Point a headless="virtual" or "virtual-gpu" launch to headless=true.
+ *
+ * `display` is the one startVirtualDisplay() started, so a caller's own X
+ * display (virtual_display) never warns. Nor does a build whose headless mode
+ * can still be told from a window: there the display is the better choice.
+ */
+export function warnIfVirtualDisplayDeprecated(
+	display: VirtualDisplay | null,
+	executablePath: string | undefined,
+): void {
+	if (!display || !executablePath) return;
+	let cfg: string;
+	try {
+		cfg = fs.readFileSync(buildFile(executablePath, "camoufox.cfg"), "utf-8");
+	} catch {
+		return;
+	}
+	if (cfg.includes(`defaultPref("${NATIVE_HEADLESS_PREF}", true)`)) {
+		warn(loadWarnings().virtual_display_deprecated, "FutureWarning");
+	}
+}
+
 /**
  * Warn when a caller's own binary is older than their Playwright needs.
  *

@@ -21,6 +21,7 @@ import {
 	type LaunchOptions,
 	launchOptions,
 	startVirtualDisplay,
+	warnIfVirtualDisplayDeprecated,
 } from "./utils.js";
 
 export interface LaunchServerOptions
@@ -94,6 +95,7 @@ export async function launchServer({
 	let lease: Awaited<ReturnType<typeof claim>> = null;
 	try {
 		const config = await launchOptions({ ...options, headless: headlessBool });
+		warnIfVirtualDisplayDeprecated(virtualDisplay, config.executablePath);
 		lease = await claim(config, virtualDisplay);
 		// The server's browser is spawned from this process too, so it must not
 		// start inside another launch's CPU pin.

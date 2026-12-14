@@ -185,8 +185,12 @@ host's only when the identity claims the host's GPU. Otherwise
 |---|---|---|
 | `false` (default) | A normal window | Needs a display. |
 | `true` | Firefox headless | Camoufox patches the headless tells it knows about. On Linux without `DISPLAY` or `WAYLAND_DISPLAY`, canvas and WebGL render on the card `gpu` or `CAMOUFOX_GPU` names, else the only or the boot GPU (`"software"` for none), and a Linux identity has Ubuntu GNOME's window frame, colors and fonts. |
-| `"virtual"` | A headed browser on a private Xvfb display | Linux only, needs `Xvfb` and `setpriv` (util-linux). Handled by `Camoufox()`, `NewBrowser()` and `launchServer()`. The display is 1x1 unless `CAMOUFOX_VIRTUAL_DISPLAY_SIZE` (e.g. `1920x1080x24`) says otherwise. Xvfb has no GPU: canvas and WebGL render in software. |
-| `"virtual-gpu"` | A headed browser on a private, headless Xorg server bound to one GPU | Linux only, needs Xorg and the card's driver. Canvas and WebGL render on the card. Handled like `"virtual"`. |
+| `"virtual"` (deprecated) | A headed browser on a private Xvfb display | Linux only, needs `Xvfb` and `setpriv` (util-linux). Handled by `Camoufox()`, `NewBrowser()` and `launchServer()`. The display is 1x1 unless `CAMOUFOX_VIRTUAL_DISPLAY_SIZE` (e.g. `1920x1080x24`) says otherwise. Xvfb has no GPU: canvas and WebGL render in software. |
+| `"virtual-gpu"` (deprecated) | A headed browser on a private, headless Xorg server bound to one GPU | Linux only, needs Xorg and the card's driver. Canvas and WebGL render on the card. Handled like `"virtual"`. |
+
+The two virtual displays still work, and warn on a browser build whose own headless
+mode renders natively: there `true` draws on the GPU and needs no Xvfb or Xorg. Older
+builds do not warn, since a page can still tell their headless mode from a window.
 
 ```javascript
 import { Camoufox } from "camoufox";
