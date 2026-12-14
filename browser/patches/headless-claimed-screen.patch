@@ -10,7 +10,7 @@ diff --git a/widget/headless/HeadlessScreenHelper.cpp b/widget/headless/Headless
  #include "mozilla/RefPtr.h"
  #include "mozilla/dom/DOMTypes.h"
  #include "nsTArray.h"
-@@ -24,14 +26,65 @@ LayoutDeviceIntRect HeadlessScreenHelper::GetScreenRect() {
+@@ -24,14 +26,72 @@ LayoutDeviceIntRect HeadlessScreenHelper::GetScreenRect() {
    if (ev) {
      height = atoi(ev);
    }
@@ -50,8 +50,15 @@ diff --git a/widget/headless/HeadlessScreenHelper.cpp b/widget/headless/Headless
 +  if (!width || !*width || !height || !*height) {
 +    return Nothing();
 +  }
++  // This runs before the profile's prefs load, so the scale is the identity's
++  // own, which the launcher keeps equal to layout.css.devPixelsPerPx.
 +  const double pref = StaticPrefs::layout_css_devPixelsPerPx();
-+  const double scale = pref > 0.0 ? pref : 1.0;
++  double scale =
++      pref > 0.0 ? pref
++                 : MaskConfig::GetDouble("window.devicePixelRatio").value_or(1.0);
++  if (!(scale > 0.0)) {
++    scale = 1.0;
++  }
 +  auto at = [&](const char* aKey) {
 +    return aKey ? NSToIntRound(MaskConfig::GetUint32(aKey).value_or(0) * scale)
 +                : 0;
