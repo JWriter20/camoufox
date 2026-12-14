@@ -114,8 +114,10 @@ export class PageAgent {
       helper.addObserver(this._onWindowOpenInNewContext.bind(this), 'juggler-window-open-in-new-context'),
       helper.addObserver(this._filePickerShown.bind(this), 'juggler-file-picker-shown'),
       helper.addObserver(this._onDocumentOpenLoad.bind(this), 'juggler-document-open-loaded'),
-      helper.addObserver(this._onDocumentEvent.bind(this, 'DOMContentLoaded'), 'content-document-interactive'),
-      helper.addObserver(this._onDocumentEvent.bind(this, 'load'), 'content-document-loaded'),
+      ...['content', 'chrome'].flatMap(kind => [  // 'chrome': about:config and Firefox's other privileged pages
+        helper.addObserver(this._onDocumentEvent.bind(this, 'DOMContentLoaded'), kind + '-document-interactive'),
+        helper.addObserver(this._onDocumentEvent.bind(this, 'load'), kind + '-document-loaded'),
+      ]),
       helper.on(this._frameTree, 'frameattached', this._onFrameAttached.bind(this)),
       helper.on(this._frameTree, 'framedetached', this._onFrameDetached.bind(this)),
       helper.on(this._frameTree, 'navigationstarted', this._onNavigationStarted.bind(this)),

@@ -39,7 +39,8 @@ function installDriverOverrides() {
         // not DOMWindowCreated: an event handed to the actor gets its reflector
         // in the page's window, which defines `Event` there before the page's
         // first script runs, as it never is in a browser nobody drives.
-        observers: ['content-document-global-created'],
+        // Firefox's own pages with its privileges (about:config) have the other topic.
+        observers: ['content-document-global-created', 'chrome-document-global-created'],
         events: {
           DOMWillOpenModalDialog: {},
           DOMModalDialogClosed: {},

@@ -1,5 +1,5 @@
 diff --git a/gfx/gl/GLContextProviderEGL.cpp b/gfx/gl/GLContextProviderEGL.cpp
-index 728fa98356..7b9c18c273 100644
+index 728fa98..8ebf975 100644
 --- a/gfx/gl/GLContextProviderEGL.cpp
 +++ b/gfx/gl/GLContextProviderEGL.cpp
 @@ -912,6 +912,16 @@ bool CreateConfig(EglDisplay& aEgl, EGLConfig* aConfig, int32_t aDepth,
@@ -20,10 +20,10 @@ index 728fa98356..7b9c18c273 100644
      attribs.push_back(LOCAL_EGL_RENDERABLE_TYPE);
      attribs.push_back(LOCAL_EGL_OPENGL_ES2_BIT);
 diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
-index 9385c82abe..03a4717ace 100644
+index 9385c82..617c69f 100644
 --- a/gfx/thebes/gfxPlatform.cpp
 +++ b/gfx/thebes/gfxPlatform.cpp
-@@ -2385,7 +2385,22 @@ void gfxPlatform::InitCompositorAccelerationPrefs() {
+@@ -2385,7 +2385,26 @@ void gfxPlatform::InitCompositorAccelerationPrefs() {
                           "Acceleration blocked by safe-mode",
                           "FEATURE_FAILURE_COMP_SAFEMODE"_ns);
    }
@@ -39,6 +39,10 @@ index 9385c82abe..03a4717ace 100644
 +#if defined(XP_MACOSX) || defined(XP_WIN)
 +  headlessGpu = true;
 +#elif defined(MOZ_WIDGET_GTK)
++  // Waits for the GPU probe, which drops the name of a GPU that did not open.
++  nsCOMPtr<nsIGfxInfo> gfxInfo = components::GfxInfo::Service();
++  nsCString probedNode;
++  (void)gfxInfo->GetDrmRenderDevice(probedNode);
 +  const char* renderNode = PR_GetEnv("CAMOU_HEADLESS_RENDER_NODE");
 +  headlessGpu = renderNode && *renderNode && !PR_GetEnv("DISPLAY") &&
 +                !PR_GetEnv("WAYLAND_DISPLAY");
@@ -48,7 +52,7 @@ index 9385c82abe..03a4717ace 100644
                           "Acceleration blocked by headless mode",
                           "FEATURE_FAILURE_COMP_HEADLESSMODE"_ns);
 diff --git a/gfx/webrender_bindings/RenderCompositor.cpp b/gfx/webrender_bindings/RenderCompositor.cpp
-index ae078aa7b4..099f688803 100644
+index ae078aa..2b40bde 100644
 --- a/gfx/webrender_bindings/RenderCompositor.cpp
 +++ b/gfx/webrender_bindings/RenderCompositor.cpp
 @@ -26,6 +26,10 @@
@@ -78,7 +82,7 @@ index ae078aa7b4..099f688803 100644
    }
 diff --git a/gfx/webrender_bindings/RenderCompositorHeadlessGL.cpp b/gfx/webrender_bindings/RenderCompositorHeadlessGL.cpp
 new file mode 100644
-index 0000000000..799b919648
+index 0000000..799b919
 --- /dev/null
 +++ b/gfx/webrender_bindings/RenderCompositorHeadlessGL.cpp
 @@ -0,0 +1,223 @@
@@ -307,7 +311,7 @@ index 0000000000..799b919648
 +}  // namespace mozilla::wr
 diff --git a/gfx/webrender_bindings/RenderCompositorHeadlessGL.h b/gfx/webrender_bindings/RenderCompositorHeadlessGL.h
 new file mode 100644
-index 0000000000..7d2e84baee
+index 0000000..4958ae4
 --- /dev/null
 +++ b/gfx/webrender_bindings/RenderCompositorHeadlessGL.h
 @@ -0,0 +1,62 @@
@@ -374,7 +378,7 @@ index 0000000000..7d2e84baee
 +
 +#endif
 diff --git a/gfx/webrender_bindings/moz.build b/gfx/webrender_bindings/moz.build
-index 3310dc4604..a457617807 100644
+index 3310dc4..a457617 100644
 --- a/gfx/webrender_bindings/moz.build
 +++ b/gfx/webrender_bindings/moz.build
 @@ -61,6 +61,11 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
@@ -390,7 +394,7 @@ index 3310dc4604..a457617807 100644
      EXPORTS.mozilla.webrender += [
          "RenderAndroidHardwareBufferTextureHost.h",
 diff --git a/widget/headless/HeadlessCompositorWidget.cpp b/widget/headless/HeadlessCompositorWidget.cpp
-index 2804831ec7..a8ed00436c 100644
+index 2804831..a8ed004 100644
 --- a/widget/headless/HeadlessCompositorWidget.cpp
 +++ b/widget/headless/HeadlessCompositorWidget.cpp
 @@ -32,6 +32,11 @@ void HeadlessCompositorWidget::SetSnapshotListener(HeadlessWidget::SnapshotListe
@@ -406,7 +410,7 @@ index 2804831ec7..a8ed00436c 100644
      const LayoutDeviceIntRegion& aInvalidRegion) {
    if (!mDrawTarget)
 diff --git a/widget/headless/HeadlessCompositorWidget.h b/widget/headless/HeadlessCompositorWidget.h
-index 68e7eb1518..de00a8ffce 100644
+index 68e7eb1..de00a8f 100644
 --- a/widget/headless/HeadlessCompositorWidget.h
 +++ b/widget/headless/HeadlessCompositorWidget.h
 @@ -23,6 +23,9 @@ class HeadlessCompositorWidget : public CompositorWidget,
@@ -420,7 +424,7 @@ index 68e7eb1518..de00a8ffce 100644
    // CompositorWidget Overrides
    already_AddRefed<gfx::DrawTarget> StartRemoteDrawingInRegion(
 diff --git a/widget/nsIWidget.cpp b/widget/nsIWidget.cpp
-index 39411305c2..b51ca3e09f 100644
+index 3941130..794231c 100644
 --- a/widget/nsIWidget.cpp
 +++ b/widget/nsIWidget.cpp
 @@ -1477,7 +1477,14 @@ already_AddRefed<WebRenderLayerManager> nsIWidget::CreateCompositorSession(
