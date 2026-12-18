@@ -20,7 +20,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.doUnmock("../src/paths.js");
 	vi.doUnmock("../src/multiversion.js");
-	for (const p of [path.join(home, ".camoufox"), home]) {
+	for (const p of [path.join(home, ".camoucat"), home]) {
 		try {
 			fs.chmodSync(p, 0o700);
 		} catch {}
@@ -42,13 +42,16 @@ it("creates a missing Linux profile directory", async () => {
 
 	const profileDir = pkgman.ensureBrowserProfileDir({ HOME: home });
 
-	expect(profileDir).toBe(path.join(home, ".camoufox"));
+	expect(profileDir).toBe(path.join(home, ".camoucat"));
+	// Which name a build probes depends on whether it predates the rename, so both are there.
+	expect(fs.existsSync(path.join(home, ".camoufox"))).toBe(true);
 	expect(fs.statSync(profileDir as string).isDirectory()).toBe(true);
 });
 
 it("accepts an existing profile directory that is read-only", async () => {
-	const profileDir = path.join(home, ".camoufox");
+	const profileDir = path.join(home, ".camoucat");
 	fs.mkdirSync(profileDir, { recursive: true });
+	fs.mkdirSync(path.join(home, ".camoufox"));
 	const pkgman = await pkgmanAs("lin");
 	fs.chmodSync(home, 0o500);
 	fs.chmodSync(profileDir, 0o500);
@@ -88,7 +91,7 @@ it("falls back to the process HOME when the env mapping has none", async () => {
 	try {
 		const pkgman = await pkgmanAs("lin");
 		expect(pkgman.ensureBrowserProfileDir({})).toBe(
-			path.join(home, ".camoufox"),
+			path.join(home, ".camoucat"),
 		);
 	} finally {
 		process.env.HOME = saved;

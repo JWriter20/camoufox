@@ -293,7 +293,9 @@ def newest(build: pro.ProBuild, executable: str, key: Optional[str] = None) -> s
         pro.log.info("Camoufox Pro %s is installed; downloading %s.", build.version, latest)
         _install(artifact, installed)
         _prune(store())
-    newer = installed / Path(executable).name
+    # The release may be named other than the build it follows: camoufox-bin became camoucat-bin.
+    named = [installed / name for name in (Path(executable).name, "camoucat-bin", "camoufox-bin")]
+    newer = next((path for path in named if path.is_file()), named[0])
     if not newer.is_file():
         raise UpdateRefused(f"Camoufox Pro {latest} has no {newer.name}.")
     return str(newer)
