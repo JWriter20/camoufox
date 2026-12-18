@@ -118,6 +118,15 @@ def installed():
     return sorted(entry.name for entry in pro_update.store().iterdir()) if pro_update.store().exists() else []
 
 
+@pytest.mark.parametrize("name", ["camoucat-bin", "camoufox-bin"])
+def test_a_newer_release_is_launched_under_either_name(api, pro_build, channel, monkeypatch, name):  # noqa: F811
+    """The browser was renamed from camoufox to camoucat: an install of either follows a release of either."""
+    files = build_files()
+    files[name] = files.pop("camoufox-bin")
+    channel.publish(archive_of(files))
+    assert launch(pro_build, monkeypatch)["executable_path"] == str(pro_update.store() / NEWER / name)
+
+
 def test_a_launch_of_an_older_release_launches_the_newest(api, pro_build, channel, monkeypatch):  # noqa: F811
     channel.publish(archive_of(build_files()))
 

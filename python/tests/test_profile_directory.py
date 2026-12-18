@@ -14,14 +14,16 @@ def test_missing_linux_profile_directory_is_created(tmp_path, monkeypatch):
 
     profile_dir = pkgman.ensure_browser_profile_dir({"HOME": str(home)})
 
-    assert profile_dir == home / ".camoufox"
-    assert profile_dir.is_dir()
+    assert profile_dir == home / ".camoucat"
+    # Which name a build probes depends on whether it predates the rename, so both are there.
+    assert profile_dir.is_dir() and (home / ".camoufox").is_dir()
 
 
 def test_existing_profile_directory_can_be_read_only(tmp_path, monkeypatch):
     home = tmp_path / "home"
-    profile_dir = home / ".camoufox"
+    profile_dir = home / ".camoucat"
     profile_dir.mkdir(parents=True)
+    (home / ".camoufox").mkdir()
     monkeypatch.setattr(pkgman, "OS_NAME", "lin")
     home.chmod(0o500)
     profile_dir.chmod(0o500)

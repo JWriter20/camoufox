@@ -118,7 +118,9 @@ function raiseForStatus(response: Response, url: string): void {
 /**
  * Ensure Firefox's Linux application directory exists before startup.
  *
- * Firefox probes ~/.camoufox even when Playwright supplies a temporary profile.
+ * Firefox probes ~/.camoucat (~/.camoufox in a build from before the rename) even
+ * when Playwright supplies a temporary profile. Which of the two a build probes is
+ * not known here, so both are made; the current name's is returned.
  * On a read-only HOME -- the normal shape for a container that bakes the bundle
  * in as root and runs as a non-root user -- a missing directory makes startup
  * stall with no diagnostic, surfacing as a launch timeout rather than as a
@@ -135,28 +137,30 @@ export function ensureBrowserProfileDir(
 	const home = configuredHome
 		? expandUser(String(configuredHome))
 		: os.homedir();
-	const profileDir = path.join(home, ".camoufox");
-	if (fs.existsSync(profileDir) && fs.statSync(profileDir).isDirectory()) {
-		return profileDir;
-	}
+	for (const name of [".camoufox", ".camoucat"]) {
+		const profileDir = path.join(home, name);
+		if (fs.existsSync(profileDir) && fs.statSync(profileDir).isDirectory()) {
+			continue;
+		}
 
-	try {
-		fs.mkdirSync(profileDir, { recursive: true, mode: 0o700 });
-	} catch (error) {
-		throw new ProfileDirectoryError(
-			`Camoufox requires '${profileDir}' to exist before launch, but it could ` +
-				"not be created. For a read-only runtime, create this directory " +
-				"before making HOME read-only.",
-			{ cause: error },
-		);
-	}
+		try {
+			fs.mkdirSync(profileDir, { recursive: true, mode: 0o700 });
+		} catch (error) {
+			throw new ProfileDirectoryError(
+				`Camoufox requires '${profileDir}' to exist before launch, but it could ` +
+					"not be created. For a read-only runtime, create this directory " +
+					"before making HOME read-only.",
+				{ cause: error },
+			);
+		}
 
-	if (!fs.statSync(profileDir).isDirectory()) {
-		throw new ProfileDirectoryError(
-			`Camoufox requires '${profileDir}' to be a directory before launch.`,
-		);
+		if (!fs.statSync(profileDir).isDirectory()) {
+			throw new ProfileDirectoryError(
+				`Camoufox requires '${profileDir}' to be a directory before launch.`,
+			);
+		}
 	}
-	return profileDir;
+	return path.join(home, ".camoucat");
 }
 
 /** os.path.expanduser for the forms a HOME value can take. */
@@ -1280,32 +1284,22 @@ export function getPath(file: string): string {
 }
 
 /**
- * Get the path to the camoufox executable.
+ * Get the path to the browser executable: camoucat's, or camoufox's in a build from before the rename.
  */
 export function launchPath(browserPath?: string): string {
-	let execPath: string;
-	if (browserPath) {
-		execPath =
+	const root = browserPath ?? camoufoxPath();
+	for (const name of ["camoucat", "camoufox"]) {
+		const file = LAUNCH_FILE[OS_NAME].replace("camoufox", name);
+		const app = `${name[0].toUpperCase()}${name.slice(1)}.app`;
+		const execPath =
 			OS_NAME === "mac"
-				? path.resolve(
-						browserPath,
-						"Camoufox.app",
-						"Contents",
-						"Resources",
-						LAUNCH_FILE[OS_NAME],
-					)
-				: path.join(browserPath, LAUNCH_FILE[OS_NAME]);
-	} else {
-		execPath = getPath(LAUNCH_FILE[OS_NAME]);
+				? path.resolve(root, app, "Contents", "Resources", file)
+				: path.join(root, file);
+		if (fs.existsSync(execPath)) return execPath;
 	}
-
-	if (!fs.existsSync(execPath)) {
-		throw new CamoufoxNotInstalled(
-			`Camoufox is not installed at ${browserPath ?? camoufoxPath()}. ` +
-				"Please run `camoufox fetch` to install.",
-		);
-	}
-	return execPath;
+	throw new CamoufoxNotInstalled(
+		`Camoufox is not installed at ${root}. Please run \`camoufox fetch\` to install.`,
+	);
 }
 
 /**

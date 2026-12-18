@@ -87,9 +87,11 @@ def ensure_browser_profile_dir(
 ) -> Optional[Path]:
     """Ensure Firefox's Linux application directory exists before startup.
 
-    Firefox probes ``~/.camoufox`` even when Playwright supplies a temporary
-    profile. On a read-only HOME, a missing directory makes startup stall; an
-    existing directory may itself remain read-only.
+    Firefox probes ``~/.camoucat`` (``~/.camoufox`` in a build from before the
+    rename) even when Playwright supplies a temporary profile. On a read-only
+    HOME, a missing directory makes startup stall; an existing directory may
+    itself remain read-only. Which of the two a build probes is not known here,
+    so both are made. Returns the current name's.
     """
     if OS_NAME != 'lin':
         return None
@@ -97,24 +99,23 @@ def ensure_browser_profile_dir(
     environment = os.environ if env is None else env
     configured_home = environment.get('HOME')
     home = Path(str(configured_home)).expanduser() if configured_home else Path.home()
-    profile_dir = home / '.camoufox'
-    if profile_dir.is_dir():
-        return profile_dir
+    for profile_dir in (home / '.camoufox', home / '.camoucat'):
+        if profile_dir.is_dir():
+            continue
+        try:
+            profile_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        except OSError as error:
+            raise ProfileDirectoryError(
+                f"Camoufox requires '{profile_dir}' to exist before launch, but it "
+                "could not be created. For a read-only runtime, create this directory "
+                "before making HOME read-only."
+            ) from error
 
-    try:
-        profile_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    except OSError as error:
-        raise ProfileDirectoryError(
-            f"Camoufox requires '{profile_dir}' to exist before launch, but it "
-            "could not be created. For a read-only runtime, create this directory "
-            "before making HOME read-only."
-        ) from error
-
-    if not profile_dir.is_dir():
-        raise ProfileDirectoryError(
-            f"Camoufox requires '{profile_dir}' to be a directory before launch."
-        )
-    return profile_dir
+        if not profile_dir.is_dir():
+            raise ProfileDirectoryError(
+                f"Camoufox requires '{profile_dir}' to be a directory before launch."
+            )
+    return home / '.camoucat'
 
 
 def rprint(msg: str, fg: Optional[str] = None, nl: bool = True) -> None:
@@ -970,23 +971,20 @@ def build_file(executable_path: Union[str, Path], name: str) -> Path:
 
 def launch_path(browser_path: Optional[Path] = None) -> str:
     """
-    Get the path to the camoufox executable
+    Get the path to the browser executable: camoucat's, or camoufox's in a build from before the rename
     """
-    if browser_path:
+    root = Path(browser_path) if browser_path else camoufox_path()
+    for name in ('camoucat', 'camoufox'):
+        file = LAUNCH_FILE[OS_NAME].replace('camoufox', name)
         if OS_NAME == 'mac':
-            exec_path = os.path.abspath(
-                browser_path / 'Camoufox.app' / 'Contents' / 'Resources' / LAUNCH_FILE[OS_NAME]
-            )
+            exec_path = os.path.abspath(root / f'{name.capitalize()}.app' / 'Contents' / 'Resources' / file)
         else:
-            exec_path = str(browser_path / LAUNCH_FILE[OS_NAME])
-    else:
-        exec_path = get_path(LAUNCH_FILE[OS_NAME])
-
-    if not os.path.exists(exec_path):
-        raise CamoufoxNotInstalled(
-            f"Camoufox is not installed at {browser_path or camoufox_path()}. Please run `camoufox fetch` to install."
-        )
-    return exec_path
+            exec_path = str(root / file)
+        if os.path.exists(exec_path):
+            return exec_path
+    raise CamoufoxNotInstalled(
+        f"Camoufox is not installed at {root}. Please run `camoufox fetch` to install."
+    )
 
 
 def selected_launch_path(specifier: str) -> str:
