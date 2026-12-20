@@ -4,7 +4,7 @@ The build renders Web Audio exactly as stock Firefox does on this CPU.
 Stock Firefox has one audio fingerprint per CPU architecture. The OS, the
 sound card, the sample rate and the Firefox version do not move it, so a value
 off those two is one no real machine produces (ci/tribal-rules.yml:
-audio-is-not-noised). Camoufox used to noise the render with a seed per
+audio-is-not-noised). Camoucat used to noise the render with a seed per
 identity (audio-fingerprint-manager.patch); that patch is gone.
 
 Released libraries still send that seed: audio:seed in CAMOU_CONFIG at launch,
@@ -35,11 +35,10 @@ this architecture. On v158.0-beta.40 (noised) it fails.
     python browser/tests/playwright/patches/audio-matches-stock.py
 """
 
+import json
 import platform
 import sys
 from pathlib import Path
-
-import orjson
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import launch_kwargs  # noqa: E402
@@ -163,7 +162,7 @@ def released_library_options() -> dict:
     options = launch_options(**launch_kwargs(os="linux", i_know_what_im_doing=True))
     env = options["env"]
     chunks = sorted((int(k.rsplit("_", 1)[1]), k) for k in env if k.startswith("CAMOU_CONFIG_"))
-    config = orjson.loads("".join(env.pop(k) for _, k in chunks))
+    config = json.loads("".join(env.pop(k) for _, k in chunks))
     config["audio:seed"] = OLD_SEED
     # The binary under test's bundle, as launch_options passes it. Without a
     # path, get_env_vars finds its fontconfig in the installed release, and on

@@ -8,17 +8,17 @@
 
 <div align="center">
   <a href="https://trendshift.io/repositories/12224" target="_blank">
-    <img src="https://trendshift.io/api/badge/repositories/12224" alt="daijro%2Fcamoufox | Trendshift" width="250" height="55"/>
+    <img src="https://trendshift.io/api/badge/repositories/12224" alt="daijro%2Fcamoucat | Trendshift" width="250" height="55"/>
   </a><br>
-  <a href="https://pepy.tech/projects/camoufox"><img src="https://static.pepy.tech/personalized-badge/camoufox?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads" alt="Total Downloads"</a>
-  <a href="https://pepy.tech/projects/camoufox"><img src="https://static.pepy.tech/personalized-badge/camoufox?period=monthly&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads%2Fmonth" alt="Monthly Downloads"></a>
-    <a href="https://pepy.tech/projects/camoufox"><img src="https://static.pepy.tech/personalized-badge/camoufox?period=weekly&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads%2Fweek" alt="Weekly Downloads"></a>
+  <a href="https://pepy.tech/projects/camoucat"><img src="https://static.pepy.tech/personalized-badge/camoucat?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads" alt="Total Downloads"</a>
+  <a href="https://pepy.tech/projects/camoucat"><img src="https://static.pepy.tech/personalized-badge/camoucat?period=monthly&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads%2Fmonth" alt="Monthly Downloads"></a>
+    <a href="https://pepy.tech/projects/camoucat"><img src="https://static.pepy.tech/personalized-badge/camoucat?period=weekly&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads%2Fweek" alt="Weekly Downloads"></a>
 </div>
 
 ---
 
 > [!NOTE]
-> **All of the latest documentation is available at [camoufox.com](https://camoufox.com).**
+> **All of the latest documentation is available at [camoubrowser.com](https://camoubrowser.com).**
 
 ---
 
@@ -126,7 +126,7 @@ Get 10% off Byteful Residential Bandwidth with the code: CAMOUFOX10
   <tr>
     <td width="25%" align="center" valign="middle">
       <a href="https://scrapfly.io/?utm_source=github&utm_medium=sponsoring&utm_campaign=camoufox" target="_blank">
-        <img src="https://raw.githubusercontent.com/daijro/camoufox/main/browser/assets/scrapfly.png" alt="Scrapfly.io" width="200">
+        <img src="https://raw.githubusercontent.com/daijro/camoucat/main/browser/assets/scrapfly.png" alt="Scrapfly.io" width="200">
       </a>
     </td>
     <td valign="middle">
@@ -340,10 +340,10 @@ packages on PyPI and npm are released from this repository: each is that
 launcher under the `camoucat` name, pins one exact `camoucore` and records the
 browser release it was tested with (`camoucat_pin/browser-pin.json`), so
 `import camoucat` and the `camoucat` command are camoucore's, and `camoucat
-fetch` installs that browser. The old `camoufox` packages still install and
-work: each depends on `camoucat` at the same version, `import camoufox` and the
-`camoufox` command are the same launcher, and they warn once that the name is
-now `camoucat`.
+fetch` installs that browser. The old `camoufox` packages still
+work: they install the latest `camoucat`, and `import camoufox` and the
+`camoufox` command are the same launcher with a warning that the name is now
+`camoucat`.
 
 ## Quick start
 
@@ -393,7 +393,7 @@ flowchart TB
     YOU(["Your Playwright code"])
 
     subgraph L["Launcher: the camoucat driver (camoucore)"]
-        FP["fpgen<br/>draws a real device"] --> CO["coherence.py<br/>rejects impossible combinations"]
+        FP["BrowserForge<br/>draws a real device"] --> CO["coherence.py<br/>rejects impossible combinations"]
         CO --> ID[["Identity"]]
         GEO["geoip<br/>timezone, locale, WebRTC IP"] --> ID
     end
@@ -425,8 +425,8 @@ flowchart TB
     style B fill:none,stroke:#bc4c00,stroke-dasharray:4 3,color:#bc4c00
 ```
 
-1. The launcher draws a device from [fpgen](https://github.com/scrapfly/fingerprint-generator)
-   (a model of real traffic), then adds fonts, voices, a GPU and media devices
+1. The launcher draws a desktop device from [BrowserForge](https://github.com/daijro/browserforge)
+   (a model of real visitors, retrained weekly), then adds fonts, voices, a GPU and media devices
    seeded by that identity. `coherence.py` rejects combinations no real machine
    produces.
 2. The identity goes to the browser as the `CAMOU_CONFIG` environment variable
@@ -457,7 +457,7 @@ right.
 | Navigator: User-Agent, platform, oscpu, hardware concurrency, language, appVersion | The drawn device's values, per launch or per context, in workers too | They name the OS and hardware directly, and every other value is checked against them | `navigator-spoofing`, `fingerprint-injection` patches |
 | HTTP headers: User-Agent, Accept-Language | The navigator values | Servers compare the headers with what script reports | `network-patches` patch |
 | Screen and window sizes, color depth, CSS media features | The drawn device's display, the same in JS and CSS | Screen size is among the most identifying values, and CSS media queries read it without script | `screen-spoofing`, `fingerprint-injection` patches |
-| WebGL and WebGL2: vendor, renderer, parameters, extensions, shader precision, context attributes | One GPU fpgen recorded for Firefox on that OS. Values Firefox decides rather than the GPU follow the shipped Firefox ([`webgl-browser-owned-values-follow-firefox`](ci/tribal-rules.yml)) | The renderer string names the host's GPU, and its limits must agree with it | `webgl-spoofing` patch, `webgl.py` |
+| WebGL and WebGL2: vendor, renderer, parameters, extensions, shader precision, context attributes | One GPU BrowserForge recorded for Firefox on that OS. Values Firefox decides rather than the GPU follow the shipped Firefox ([`webgl-browser-owned-values-follow-firefox`](ci/tribal-rules.yml)) | The renderer string names the host's GPU, and its limits must agree with it | `webgl-spoofing` patch, `webgl.py` |
 | WebGPU: `navigator.gpu` and its adapter | `navigator.gpu` only where Firefox on the claimed device has it: Windows and Apple Silicon Macs. The adapter is the host's only when the identity claims the host's GPU; otherwise `requestAdapter()` returns `null`, as for a blocked or software GPU | The adapter's limits and features come from the real GPU | launcher, `host_rendering.py` |
 | Canvas, Web Audio, Opus, VP9, relaxed-SIMD wasm and NaN bits | The claimed CPU's arithmetic. Intel and AMD implement Skia's and Opus's estimate instructions RCPPS/RSQRTPS with different tables, so on an AMD host a canvas drawn with `color-dodge`, `color-burn`, `hue`, `saturation`, `color` or `luminosity` reads back other pixels than on Intel; an ARM64 CPU differs in far more (every Web Audio node and composite operation, Opus, VP9, NaN signs, relaxed SIMD). An x86-64 build computes as Intel, AMD or ARM64. `cpu` picks one; by default it follows the GPU (an Apple GPU is ARM, an Intel iGPU or Intel Mac is Intel, a Radeon iGPU is AMD) and otherwise is x86, 81% Intel as among Firefox's x86 users | The results split by CPU, not by OS or CPU generation, so they show the host's CPU | `cpu-vendor-estimates` patch, launcher |
 | Audio: sample rate, output latency, max channels | The identity's values | They follow the claimed device's audio hardware | `audio-context-spoofing` patch |
@@ -496,7 +496,7 @@ the identity claim the host's OS, and does the host render on a GPU?
 A software-rendering host never claims a GPU. Firefox reads the name and the
 pixels from one GL context, so a GPU name over software pixels never happens on
 a real machine: with a broken GPU driver, Firefox reports `llvmpipe` too. To
-report a GPU, render on one with `headless="virtual-gpu"`.
+report a GPU, render on one with `headless=True`; `gpu=` names the card.
 
 That is the default. These options override it:
 
@@ -524,6 +524,9 @@ claims the host's OS. Details are in
 | Driver calls define no interfaces on the page's window | `isolated-world-global-order` patch |
 | A SOCKS5 proxy with a username and password works, for the launch and per context: the launcher hands the credentials to Juggler, which Playwright alone refuses | Launcher, Juggler |
 | Headless reports a fine pointer, like a desktop | `force-default-pointer` patch |
+| Headless composites on the host's GPU, so canvas pixels and paint timing are a window's; with no GPU it draws in software | `headless-gpu-webrender` patch |
+| With software rendering, a window that drew nothing for 10 seconds frees its render targets, which its next frame allocates again: about 20 MB for each idle window | `idle-window-trim` patch |
+| Headless windows have the desktop's frame: `outerWidth` and `outerHeight` are larger than the page | `window-frame-headless` patch |
 | `mouse.wheel()` turns notches, as a physical wheel does: 100 px is one notch, each its own event with a native tick | Juggler, `wheel-native-ticks` patch |
 | A press's click count is the identity's OS's, counted from the presses before it; Playwright's `click_count` is ignored. A held key repeats with that OS's delay and interval | Juggler |
 | Juggler's debugger leaves no side effects content can observe | `debugger-invisible-to-content` patch |
@@ -549,8 +552,9 @@ claims the host's OS. Details are in
 
 | Feature | Where |
 |---|---|
-| Load extracted addons without a debug server: `addons=["/path/to/addon"]` | launcher, `camoufox-window-module` patch |
+| Load extracted addons without a debug server: `addons=["/path/to/addon"]` | launcher, `camoucat-window-module` patch |
 | uBlock Origin installed by default: each browser release bundles the uBO release pinned in `browser/scripts/data/ubo.json` (`browser/scripts/fetch-ubo.py`), blocking with the default filter lists packaged in it, never downloaded at launch (`exclude_addons=[DefaultAddons.UBO]` to drop it) | packaging (`fetch-ubo.py` freeze_lists), launcher |
+| uBlock Origin's startup garbage collected within seconds instead of about a minute later, in the extension process only: about 220 MB held instead of 480 | `extension-startup-gc` patch |
 | Addons cannot open tabs unless `allow_addon_new_tab=True` | `disable-extension-newtab` patch |
 | Addons run in private browsing | `all-addons-private-mode` patch |
 
@@ -558,12 +562,13 @@ claims the host's OS. Details are in
 
 | Feature | Option or command |
 |---|---|
-| Identity drawn from fpgen's real-world distribution, checked for coherence | default |
-| Recorded real-device presets instead of fpgen | `fingerprint_preset=True` |
+| Identity drawn from BrowserForge's real-world distribution, checked for coherence | default |
+| Recorded real-device presets instead of BrowserForge | `fingerprint_preset=True` |
 | Timezone, locale, geolocation and WebRTC IP from the proxy's exit IP | `proxy=..., geoip=True` |
 | Locale chosen by the languages spoken in the IP's region | `geoip=True` without `locale` |
-| Headed browser on a private Xvfb display (Linux) | `headless="virtual"` |
-| Headed browser on a private Xorg display that renders on a named GPU (Linux) | `headless="virtual-gpu"` |
+| Headless on the host's GPU (in software if none can be used), with a desktop window's frame | `headless=True`; on Linux `gpu=...` names the card |
+| Headed browser on a private Xvfb display (Linux, deprecated) | `headless="virtual"` |
+| Headed browser on a private Xorg display that renders on a named GPU (Linux, deprecated) | `headless="virtual-gpu"` |
 | Remote Playwright server for other languages | `launch_server()`, `camoucat server` |
 | Install, pin and switch browser builds | `camoucat fetch`, `set`, `list`, `remove` |
 | Core count that a page can measure | `pin_cpu_cores=True` |
@@ -578,7 +583,7 @@ The full option list is in the [Python driver README](https://github.com/CamouBr
 |---|---|
 | Telemetry and data reporting removed at compile time | `librewolf/` patches |
 | Onboarding messages disabled | `ghostery/` patch |
-| Mozilla services and background traffic turned off | [`browser/settings/camoufox.cfg`](browser/settings/camoufox.cfg) |
+| Mozilla services and background traffic turned off | [`browser/settings/camoucat.cfg`](browser/settings/camoucat.cfg) |
 | Firefox's bundled certificate revocations (OneCRL) enforced in every profile, with no network fetch | Stock Firefox since 159 |
 | Stock browser UI: no theme, toolbar or dialog changes | |
 
@@ -595,7 +600,7 @@ The full option list is in the [Python driver README](https://github.com/CamouBr
 | Workers and iframes | Often missed | Often missed | Same value everywhere |
 | Headers agree with navigator | Only if set separately | Only if set separately | Always |
 | Automation code in the page | Yes | Yes (bindings, `navigator.webdriver`) | No: isolated world |
-| Identity source | Hand-picked or random | Hand-picked or random | fpgen's real-world distribution, coherence-checked |
+| Identity source | Hand-picked or random | Hand-picked or random | BrowserForge's real-world distribution, coherence-checked |
 
 Playwright drives Chromium over CDP but Firefox over Juggler, a protocol that is
 a separate module inside Firefox. That makes it possible to give Juggler its
@@ -605,7 +610,7 @@ input handlers, so it is handled as a user's would be.
 
 Camoucat can still be detected. Thousands of values must agree with each other,
 and anti-bot vendors look for the one that does not. File a
-[detection report](https://github.com/daijro/camoufox/issues/new?template=camoufox-detected.md)
+[detection report](https://github.com/daijro/camoucat/issues/new?template=camoucat-detected.md)
 when you find one.
 
 ## Human input
@@ -749,8 +754,8 @@ flowchart TB
 ```
 
 ```bash
-git clone --depth 1 https://github.com/daijro/camoufox
-cd camoufox/browser
+git clone --depth 1 https://github.com/daijro/camoucat
+cd camoucat/browser
 make dir                        # fetch Firefox, copy additions, apply every patch
 make bootstrap                  # one time: host packages and mach bootstrap
 make build                      # ./mach build
@@ -824,7 +829,7 @@ flowchart TD
 
     Q2 -- no --> CFG["Apply config.patch (5)<br/>and rebuild (2)"]
     CFG --> Q5{"Still passes (3)?"}
-    Q5 -- no --> PREFS["Remove prefs from camoufox.cfg (6)<br/>until it passes"]
+    Q5 -- no --> PREFS["Remove prefs from camoucat.cfg (6)<br/>until it passes"]
     Q5 -- yes --> PW["Apply playwright/0-playwright.patch (5)<br/>and rebuild (2)"]
     PW --> Q6{"Still passes (3)?"}
     Q6 -- no --> JUG["Debug Juggler"]
@@ -848,7 +853,7 @@ flowchart TD
 | 3 | `make run` | Run the build |
 | 4 | `make run args="--headless https://example.com"` | Run headless |
 | 5 | `make patch ./patches/<name>.patch` | Apply one patch (`make unpatch` reverses it) |
-| 6 | `make edit-cfg` | Edit `camoufox.cfg` |
+| 6 | `make edit-cfg` | Edit `camoucat.cfg` |
 
 </details>
 
@@ -859,9 +864,9 @@ flowchart TD
 | Part | Licence |
 |---|---|
 | The browser (`browser/`: patches, additions, settings, build system) | [MPL-2.0](LICENSE), the licence of the Firefox source it modifies |
-| The `camoucat` release wrapper (`pyproject.toml`, `camoucat/`, `camoucat_pin/`, `npm/`) | MIT, like the driver it installs ([`camoucat/LICENSE`](camoucat/LICENSE), shipped in both packages); it adds no code to that driver |
+| The `camoucat` release wrapper (`packages/camoucat/`) | MIT, like the driver it installs ([`LICENSE`](packages/camoucat/pypi/camoucat/LICENSE), shipped in both packages); it adds no code to that driver |
 | Python driver | MIT ([camoucore](https://github.com/CamouBrowser/camoucore/blob/main/python/LICENSE)) |
-| TypeScript driver | MIT ([camoucore](https://github.com/CamouBrowser/camoucore/blob/main/typescript/LICENSE)); depends on [`camoucore`](https://github.com/CamouBrowser/camoucore) (MIT; carries a port of NumPy's pairwise summation, with its notice), [`fpgen-js`](https://www.npmjs.com/package/fpgen-js) (Apache-2.0) and [`python-random`](https://www.npmjs.com/package/python-random) |
+| TypeScript driver | MIT ([camoucore](https://github.com/CamouBrowser/camoucore/blob/main/typescript/LICENSE)); depends on [`camoucore`](https://github.com/CamouBrowser/camoucore) (MIT; carries a port of NumPy's pairwise summation, with its notice), [`browserforge-js`](https://www.npmjs.com/package/browserforge-js) (Apache-2.0) and [`python-random`](https://www.npmjs.com/package/python-random) |
 
 ## Thanks
 
@@ -872,5 +877,5 @@ flowchart TD
 | [Ghostery](https://github.com/ghostery/user-agent-desktop) | Debloat reference ([disable onboarding](browser/patches/ghostery/Disable-Onboarding-Messages.patch)) |
 | [Vinyzu/cursory](https://github.com/Vinyzu/cursory) | The recorded human mouse movements behind `humanize=True`, which [myuri](https://github.com/JWriter20/Myuri) replays (via [cursory-js](https://github.com/JWriter20/cursory-js) in TypeScript) |
 | [riflosnake/HumanCursor](https://github.com/riflosnake/HumanCursor) | The Bézier cursor Camoucat used before Cursory |
-| [scrapfly/fingerprint-generator](https://github.com/scrapfly/fingerprint-generator) (fpgen) | The device distribution identities are drawn from |
+| [daijro/browserforge](https://github.com/daijro/browserforge) | The device distribution identities are drawn from |
 | [CreepJS](https://github.com/abrahamjuliot/creepjs), [Browserleaks](https://browserleaks.com), [BrowserScan](https://www.browserscan.net/) | Leak testing |

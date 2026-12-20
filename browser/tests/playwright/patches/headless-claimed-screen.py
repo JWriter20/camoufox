@@ -4,13 +4,13 @@ A headless browser's screen is the one the identity claims, where it claims it.
 Firefox keeps popups, window.open and fullscreen inside its screen. Headless
 Firefox reported a fixed 1366x768 one whatever the identity claimed, and the
 window itself is placed at the identity's window.screenX/screenY
-(CamoufoxWindow.sys.mjs), so on an identity with a 2560x1440 screen and its
+(CamoucatWindow.sys.mjs), so on an identity with a 2560x1440 screen and its
 window at x 1298, a date picker opened next to its input was pushed back inside
 x 1366, off the input. On the launcher's virtual display the X screen is 1x1,
 and the same screen stands in for it.
 
 That screen's available rect comes from screen.avail*, which are desktop
-coordinates: fpgen draws that identity on a second monitor, at availLeft 1920.
+coordinates: BrowserForge draws that identity on a second monitor, at availLeft 1920.
 Taken as they were, they left a 640 px available strip at x 1920 inside a
 screen at the origin, and the picker opened 630 px right of its input.
 popup-covered-click.py failed on about one identity in twenty that way.

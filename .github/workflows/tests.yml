@@ -13,17 +13,11 @@ name: Tests
 # ahead of that browser -- Playwright trails Firefox and skips generations, so
 # the suite's own Firefox pin is usually a release or two behind the browser
 # under test, and that is expected rather than a mismatch. ci/run_playwright.py
-# fetches it fresh, applies ci/skiplist.yml, overlays browser/tests/playwright/camoufox/ and runs
-# it with world isolation ON -- the configuration Camoufox ships -- re-running
+# fetches it fresh, applies ci/skiplist.yml, overlays browser/tests/playwright/camoucat/ and runs
+# it with world isolation ON -- the configuration Camoucat ships -- re-running
 # only what fails with isolation off, and counting those as main-world
 # fallbacks. A test that needs the fallback still passes; the size of that set
 # is reported, because it is the isolated-world conformance gap.
-#
-# The stealth check reports a letter grade and a count. Its per-vector detail
-# never leaves ci/run_sundial.py, because this repository is public. It depends
-# on a service outside this repository, so an outage there records a SKIP with
-# its reason rather than blocking every merge (see `--allow-skip` below); a bad
-# credential or a bad score still fails.
 #
 # Ordering: cheapest first, and every tier gates the next, so a pull request that
 # fails a two-second lint never reaches a seventy-minute build.
@@ -34,7 +28,7 @@ name: Tests
 #                  PREFLIGHT the targets only a release
 #                  builds, beside the build                   ~30 min each
 #   2a smoke       patch guards, skiplist audit, build-tester ~15 min
-#   2b full        Playwright (6 shards), leaks, stealth      ~40 min
+#   2b full        Playwright (6 shards), leaks               ~40 min
 #   3  gate        the single required status check
 #
 # The browser is driven through the camoucat driver, which lives in
@@ -53,8 +47,7 @@ name: Tests
 # also burn six Playwright shards proving the same thing.
 #
 # A push to main that lands exactly the tree a passing pull request run tested
-# carries that run's results (ci/carry.py) and runs only what the pull request
-# could not: the stealth check, whose credential a fork's run does not get.
+# carries that run's results (ci/carry.py) instead of running them again.
 
 on:
   pull_request:
@@ -100,11 +93,6 @@ on:
         description: "The uBlock Origin release to bundle, as browser/scripts/fetch-ubo.py resolves it; default the committed pin (browser/scripts/data/ubo.json)"
         required: false
         type: string
-    secrets:
-      SUNDIAL_USERNAME:
-        required: false
-      SUNDIAL_AUTOMATION_KEY:
-        required: false
     outputs:
       verdict:
         description: "pass or fail"
@@ -142,7 +130,6 @@ jobs:
       version_note: ${{ steps.versions.outputs.note }}
       browser_changed: ${{ steps.scope.outputs.browser_changed }}
       browser_tag: ${{ steps.scope.outputs.browser_tag }}
-      has_sundial: ${{ steps.sundial.outputs.has_sundial }}
       shard_matrix: ${{ steps.shards.outputs.matrix }}
       ubo: ${{ steps.ubo.outputs.pin }}
       prebuilt_key: ${{ steps.prebuilt.outputs.key }}
@@ -189,10 +176,10 @@ jobs:
         # Once per run, so every job tests the same one. A release resolves it
         # itself and passes it in, so the browser it ships bundles what was tested.
         env:
-          CAMOUFOX_UBO: ${{ inputs.ubo }}
+          CAMOUCAT_UBO: ${{ inputs.ubo }}
         run: |
-          if [ -n "$CAMOUFOX_UBO" ]; then
-            echo "pin=$CAMOUFOX_UBO" >> "$GITHUB_OUTPUT"
+          if [ -n "$CAMOUCAT_UBO" ]; then
+            echo "pin=$CAMOUCAT_UBO" >> "$GITHUB_OUTPUT"
           else
             python3 browser/scripts/fetch-ubo.py resolve
           fi
@@ -213,7 +200,7 @@ jobs:
       - name: Did the merged pull request already test this tree?
         id: carry
         # A push to main whose tree a passing pull request run tested carries
-        # that run's results, and runs only what it could not: the stealth check.
+        # that run's results instead of running them again.
         if: github.event_name == 'push'
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -272,38 +259,6 @@ jobs:
             echo "::notice::No published release was built from these browser sources -- building (a cache hit when the base branch already built it)."
           fi
 
-      - name: May the stealth check run?
-        id: sundial
-        # Two conditions, and the config one is checked FIRST and without the
-        # secret in scope. While ci/sundial.yml says `enabled: false` the job is
-        # not scheduled at all, so SUNDIAL_AUTOMATION_KEY never enters a runner
-        # environment and no request is made. That ordering is what made the
-        # kill switch real while the live sundial still predated score mode and
-        # would have posted the whole report back; it stays that way round so
-        # the switch keeps working the next time it is needed.
-        #
-        # Secrets are absent for pull requests from forks, so the credential
-        # check is resolved here once rather than from a job-level `if`, which
-        # the secrets context is not available in.
-        env:
-          KEY: ${{ secrets.SUNDIAL_AUTOMATION_KEY }}
-        run: |
-          if [ "$(python3 -m ci.run_sundial status)" != "true" ]; then
-            echo "has_sundial=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Stealth check not run: disabled in ci/sundial.yml. See the comment there."
-            exit 0
-          fi
-          # Only the password gates the job. The username names an account, not
-          # a secret, so ci/run_sundial.py defaults it (to `guest`, the least
-          # privileged role the deployment has -- sundial refuses it the
-          # private-vector bundle) instead of demanding a second secret.
-          if [ -n "$KEY" ]; then
-            echo "has_sundial=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_sundial=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Stealth check skipped: no sundial credential on this run (normal for a fork PR)."
-          fi
-
       - name: Build the shard matrix
         id: shards
         run: |
@@ -340,10 +295,13 @@ jobs:
         # python/, typescript/, pythonlib/ or launcher modules back.
         run: python3 -m ci.check_no_driver
       - name: The release wrapper pins one exact driver
-        # pyproject.toml and npm/package.json must name the same camoucore.
+        # Its PyPI and npm packages must name the same camoucore.
         run: python3 -m ci.release driver
-      # release.yml publishes the wrapper again under its old name, camoufox
-      # (ci.release alias): install that one on the same driver, in a
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+      # packages/camoufox is the package under Camoucat's old name, published by hand
+      # and then left: install it on this checkout's camoucat, in a
       # virtualenv of its own, and check it against camoucore's contract.
       # Before the camoucat install, so `python3` in the steps below is
       # camoucat's.
@@ -351,10 +309,10 @@ jobs:
         with:
           wrapper: camoufox
           extras: ""
+          npm-dir: ${{ runner.temp }}/camoufox-npm
       # The settled-decisions tests and ci/tests read the driver's data files
       # and import camoucat.* to assert against it. No browser involved.
       - uses: ./.github/actions/driver
-      - uses: ./.github/actions/fpgen-model
 
       - name: Synthesized input goes through one chokepoint
         run: python3 browser/scripts/check-input-dispatch.py
@@ -373,9 +331,8 @@ jobs:
         run: node --test browser/tests/juggler/*.test.mjs
 
       - name: CI pipeline self-tests
-        # These assert that the pipeline reports honestly: skips carry reasons,
-        # shards partition exactly, and nothing identifying a sundial vector
-        # survives redaction.
+        # These assert that the pipeline reports honestly: skips carry reasons
+        # and shards partition exactly.
         run: python3 -m pytest ci/tests -q
 
       - name: Settled decisions are still in force
@@ -389,7 +346,7 @@ jobs:
         run: |
           python3 -c "
           from ci.summarize import validate_skiplist
-          from ci.pw_camoufox_plugin import load_skiplist
+          from ci.pw_camoucat_plugin import load_skiplist
           problems = validate_skiplist()
           if problems:
               raise SystemExit('\n'.join(problems))
@@ -430,7 +387,7 @@ jobs:
         id: prebuilt
         uses: actions/cache@v4
         with:
-          path: camoufox-dist.tar.zst
+          path: camoucat-dist.tar.zst
           # Keyed on the COMPILED inputs only, so a Juggler JavaScript change
           # still hits: the .js files Juggler's moz.build packages are laid over the restored
           # browser below instead of relinking libxul to deliver them.
@@ -492,7 +449,7 @@ jobs:
         # build and package (ci/tribal-rules.yml: one-build-entry-point).
         env:
           CARGO_BUILD_JOBS: "1"
-          CAMOUFOX_UBO: ${{ needs.resolve.outputs.ubo }}
+          CAMOUCAT_UBO: ${{ needs.resolve.outputs.ubo }}
         run: python3 -m ci.run_build
 
       - run: ccache -s
@@ -501,10 +458,10 @@ jobs:
       - name: Package the binary for the test jobs
         if: steps.prebuilt.outputs.cache-hit != 'true'
         env:
-          CAMOUFOX_UBO: ${{ needs.resolve.outputs.ubo }}
+          CAMOUCAT_UBO: ${{ needs.resolve.outputs.ubo }}
         run: |
           set -euo pipefail
-          src="browser/camoufox-${{ needs.resolve.outputs.browser_version }}-${{ needs.resolve.outputs.browser_release }}/obj-x86_64-pc-linux-gnu/dist/bin"
+          src="browser/camoucat-${{ needs.resolve.outputs.browser_version }}-${{ needs.resolve.outputs.browser_release }}/obj-x86_64-pc-linux-gnu/dist/bin"
           test -x "$src/camoucat-bin" || { echo "::error::no camoucat-bin at $src"; exit 1; }
 
           # `mach build` produces an *unpackaged* tree. Two things
@@ -517,7 +474,7 @@ jobs:
           #   properties.json       -- the Python API resolves it next to the
           #                            binary, so AsyncCamoucat dies with
           #                            FileNotFoundError without it. That breaks
-          #                            patch-guards, the leak suite and sundial.
+          #                            patch-guards and the leak suite.
           #   addons/UBO/           -- the uBlock Origin the launchers load by
           #                            default; without it every suite runs a
           #                            browser no user runs.
@@ -531,13 +488,13 @@ jobs:
           # browser/bundle/fonts/groups.json), not a copy per OS; groups.json is what
           # utils._generate_fontconfig reads to decide which of them an identity
           # may see, so its absence is the failure that matters.
-          for required in camoucat-bin properties.json camoufox.cfg fonts/groups.json fonts/LMW fontconfig/linux addons/UBO/manifest.json; do
+          for required in camoucat-bin properties.json camoucat.cfg fonts/groups.json fonts/LMW fontconfig/linux addons/UBO/manifest.json; do
             [ -e "$src/$required" ] || { echo "::error::artifact is missing $required"; exit 1; }
           done
 
           # -h (--dereference) is load-bearing, not tidiness. mach builds dist/bin
           # out of symlinks -- 17 of them here, and properties.json and
-          # camoufox.cfg are ABSOLUTE links into the source tree. Archiving the
+          # camoucat.cfg are ABSOLUTE links into the source tree. Archiving the
           # links means they resolve on this runner, where the tree exists, and
           # dangle on every runner that only downloads the artifact. The browser
           # then starts with no config at all, which is where every spoofing pref
@@ -546,8 +503,8 @@ jobs:
           #
           # It also defeats the check above: `[ -e ]` follows a symlink, so the
           # file looked present right up until it was unpacked somewhere else.
-          tar -C "$(dirname "$src")" -chf - bin | zstd -3 -T0 -o camoufox-dist.tar.zst
-          ls -lh camoufox-dist.tar.zst
+          tar -C "$(dirname "$src")" -chf - bin | zstd -3 -T0 -o camoucat-dist.tar.zst
+          ls -lh camoucat-dist.tar.zst
 
       # A restored browser still has to produce the `build` result, or the
       # summary reports a required suite that never ran and the gate goes red --
@@ -558,7 +515,7 @@ jobs:
       - name: Lay this branch's resources over the restored browser
         if: steps.prebuilt.outputs.cache-hit == 'true'
         env:
-          CAMOUFOX_UBO: ${{ needs.resolve.outputs.ubo }}
+          CAMOUCAT_UBO: ${{ needs.resolve.outputs.ubo }}
         # The compiled half is identical by construction -- that is what the key
         # asserts. What can still differ is the JavaScript, and in the
         # unpackaged dist/bin that CI archives there is no omni.ja to rebuild:
@@ -570,7 +527,7 @@ jobs:
           set -euo pipefail
           command -v zstd >/dev/null 2>&1 || { bash ci/apt-update.sh -qq && sudo apt-get install -y zstd; }
           mkdir -p restored
-          zstd -d -c camoufox-dist.tar.zst | tar -C restored -xf -
+          zstd -d -c camoucat-dist.tar.zst | tar -C restored -xf -
           python3 -m ci.browser_inputs --overlay restored/bin
           # The cached browser bundles the uBO of the run that built it; this
           # run's replaces it.
@@ -581,8 +538,8 @@ jobs:
           # proceeding") and exits 1, which failed every cache-hit build as soon
           # as one actually hit. `mv` also means a repack that dies partway
           # cannot leave a truncated archive where the restored one was.
-          tar -C restored -chf - bin | zstd -3 -T0 -o camoufox-dist.tar.zst.new
-          mv -f camoufox-dist.tar.zst.new camoufox-dist.tar.zst
+          tar -C restored -chf - bin | zstd -3 -T0 -o camoucat-dist.tar.zst.new
+          mv -f camoucat-dist.tar.zst.new camoucat-dist.tar.zst
           rm -rf restored
 
       - name: Record that the browser was restored, not built
@@ -593,17 +550,35 @@ jobs:
           from ci.browser_inputs import resource_entries
           r = results.GateResult(gate='build')
           r.metrics['from_cache'] = True
-          r.metrics['resources_overlaid'] = len(resource_entries())
+          r.metrics['resources_overlaid'] = sum(map(len, resource_entries().values()))
           r.metrics['cache_key'] = '''${{ steps.prebuilt.outputs.cache-primary-key }}'''
           r.note('restored a browser whose compiled half was built from identical '
                  'sources, and laid this branch\\'s resources over it; nothing was compiled')
           r.finish(results.PASS).save()
           "
 
+      # The bundled uBO's selfie, as a release ships it (fetch-ubo.py seed):
+      # without it every suite runs a uBO that holds a fresh profile's requests
+      # for 4-7 s at launch, which no user's does. One step for the built and
+      # the restored browser alike, after the build, so installing the driver
+      # cannot reach the compile.
+      - uses: ./.github/actions/driver
+        with:
+          extras: ""
+      - name: Seed the bundled uBlock Origin
+        run: |
+          set -euo pipefail
+          rm -rf seeded && mkdir seeded
+          zstd -d -c camoucat-dist.tar.zst | tar -C seeded -xf -
+          bash browser/scripts/seed-ubo.sh seeded/bin
+          tar -C seeded -cf - bin | zstd -3 -T0 -o camoucat-dist.tar.zst.new
+          mv -f camoucat-dist.tar.zst.new camoucat-dist.tar.zst
+          rm -rf seeded
+
       - uses: actions/upload-artifact@v4
         with:
-          name: camoufox-dist
-          path: camoufox-dist.tar.zst
+          name: camoucat-dist
+          path: camoucat-dist.tar.zst
           retention-days: 3
 
       - uses: actions/upload-artifact@v4
@@ -724,7 +699,6 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install -r ci/requirements.txt
       - uses: ./.github/actions/driver
-      - uses: ./.github/actions/fpgen-model
 
       - name: Download
         # The driver resolves the release through the GitHub API (pkgman.py
@@ -732,7 +706,7 @@ jobs:
         # for its whole IP range.
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CAMOUFOX_UBO: ${{ needs.resolve.outputs.ubo }}
+          CAMOUCAT_UBO: ${{ needs.resolve.outputs.ubo }}
         run: |
           set -euo pipefail
           # The release built from this tree's sources, installed the way a
@@ -766,17 +740,20 @@ jobs:
           done
           mkdir -p pack/bin
           cp -a "$install_dir/." pack/bin/
-          # Releases from before uBlock Origin was bundled have none; give such
-          # a build this run's, as the build path does. A release that bundles
-          # one is tested with its own.
-          [ -e pack/bin/addons/UBO/manifest.json ] || python3 browser/scripts/fetch-ubo.py stage pack/bin
-          tar -C pack -cf - bin | zstd -3 -T0 -o camoufox-dist.tar.zst
-          ls -lh camoufox-dist.tar.zst
+          # Releases from before uBlock Origin was bundled, or before its
+          # selfie was (fetch-ubo.py seed), get this run's, seeded, as the build
+          # path does. A release that bundles a seeded one is tested with its own.
+          if [ ! -e pack/bin/addons/UBO/camoucat-seed/index.json ]; then
+            python3 browser/scripts/fetch-ubo.py stage pack/bin
+            bash browser/scripts/seed-ubo.sh pack/bin
+          fi
+          tar -C pack -cf - bin | zstd -3 -T0 -o camoucat-dist.tar.zst
+          ls -lh camoucat-dist.tar.zst
 
       - uses: actions/upload-artifact@v4
         with:
-          name: camoufox-dist
-          path: camoufox-dist.tar.zst
+          name: camoucat-dist
+          path: camoucat-dist.tar.zst
           retention-days: 3
 
   # ---------------------------------------------------------------------------
@@ -812,7 +789,7 @@ jobs:
         run: |
           xvfb-run -a python3 -m ci.run_playwright \
             --shard "${{ matrix.shard }}" \
-            --binary "$CAMOUFOX_BINARY" \
+            --binary "$CAMOUCAT_BINARY" \
             --browser-version "${{ needs.resolve.outputs.browser_version }}" \
             --playwright-tag "${{ needs.resolve.outputs.playwright_tag }}"
       - uses: actions/upload-artifact@v4
@@ -868,7 +845,6 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - uses: ./.github/actions/driver
-      - uses: ./.github/actions/fpgen-model
       # Fonts and properties.json are staged into the artifact by the build job;
       # `make stage-fonts` here would find no source tree and do nothing.
       # ipv4-only-network.py builds its test network in an unprivileged user
@@ -881,7 +857,7 @@ jobs:
         # This image has GLX for Xvfb but not libEGL or the software rasterizer.
         run: bash ci/apt-update.sh -qq && sudo apt-get install -y --no-install-recommends xdotool x11-xkb-utils libegl1 libgles2 libgl1-mesa-dri
       - if: matrix.leg != 'skiplist'
-        run: xvfb-run -a python3 -m ci.run_patch_guards --group "${{ matrix.leg }}" --binary "$CAMOUFOX_BINARY"
+        run: xvfb-run -a python3 -m ci.run_patch_guards --group "${{ matrix.leg }}" --binary "$CAMOUCAT_BINARY"
       - name: Every skiplist entry is still failing
         if: matrix.leg == 'skiplist'
         # About two minutes: one fresh browser per entry, and a correct skiplist
@@ -892,7 +868,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           xvfb-run -a python3 -m ci.run_skiplist_audit \
-            --binary "$CAMOUFOX_BINARY" \
+            --binary "$CAMOUCAT_BINARY" \
             --browser-version "${{ needs.resolve.outputs.browser_version }}" \
             --playwright-tag "${{ needs.resolve.outputs.playwright_tag }}"
 
@@ -925,15 +901,12 @@ jobs:
       - uses: ./.github/actions/driver
       - run: |
           cd browser/tests/build-tester && npm install && pip install -r requirements.txt
-      # The driver needs the model pin before fpgen loads (observed downloading
-      # the April-2025 model in run 36050915401).
-      - uses: ./.github/actions/fpgen-model
       - name: Verify the bundled fonts match fonts.json
         # The release runs the full check before it builds. This quick one, on
         # the fonts the artifact carries, fails the pull request that breaks it.
         run: |
-          python3 browser/scripts/verify-fonts.py --quick --bundle "$(dirname "$CAMOUFOX_BINARY")"
-      - run: xvfb-run -a python3 -m ci.run_build_tester --binary "$CAMOUFOX_BINARY"
+          python3 browser/scripts/verify-fonts.py --quick --bundle "$(dirname "$CAMOUCAT_BINARY")"
+      - run: xvfb-run -a python3 -m ci.run_build_tester --binary "$CAMOUCAT_BINARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -971,7 +944,6 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - uses: ./.github/actions/driver
-      - uses: ./.github/actions/fpgen-model
       - name: Run
         # Launches browsers, kills them, and proves nothing survived -- the
         # failure a long-running scraper hits after six hours and no Playwright
@@ -980,7 +952,7 @@ jobs:
         run: |
           xvfb-run -a python3 -m ci.run_native \
             --subset browser \
-            --binary "$CAMOUFOX_BINARY" \
+            --binary "$CAMOUCAT_BINARY" \
             --rounds 4 --browsers 3
       - uses: actions/upload-artifact@v4
         if: always()
@@ -1031,8 +1003,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - uses: ./.github/actions/driver
-      - uses: ./.github/actions/fpgen-model
-      - run: xvfb-run -a python3 -m ci.run_native --subset growth --shard "${{ matrix.shard }}" --binary "$CAMOUFOX_BINARY"
+      - run: xvfb-run -a python3 -m ci.run_native --subset growth --shard "${{ matrix.shard }}" --binary "$CAMOUCAT_BINARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1046,9 +1017,9 @@ jobs:
   carry-browser:
     name: Carry the pull request's browser
     # A carried run (resolve) tests nothing the pull request run already did.
-    # Its browser is this run's, for the stealth check, and a built one is
-    # cached for main as main's own build would have, so the next pull request
-    # restores it instead of compiling.
+    # A browser the pull request run built is cached for main as main's own
+    # build would have, so the next pull request restores it instead of
+    # compiling.
     needs: resolve
     if: needs.resolve.outputs.carried != ''
     runs-on: ubuntu-24.04
@@ -1057,72 +1028,25 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: camoufox-dist
+          name: camoucat-dist
           run-id: ${{ needs.resolve.outputs.carried }}
           github-token: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
-          name: camoufox-dist
-          path: camoufox-dist.tar.zst
+          name: camoucat-dist
+          path: camoucat-dist.tar.zst
           retention-days: 3
       - if: needs.resolve.outputs.browser_changed == 'true'
         uses: actions/cache/save@v4
         with:
-          path: camoufox-dist.tar.zst
+          path: camoucat-dist.tar.zst
           key: ${{ needs.resolve.outputs.prebuilt_key }}
-
-  # ---------------------------------------------------------------------------
-  sundial:
-    name: Stealth check
-    needs: [resolve, build, fetch-browser, patch-guards, build-tester, carry-browser]
-    if: >-
-      always() && needs.resolve.outputs.has_sundial == 'true' &&
-      ((needs.patch-guards.result == 'success' && needs.build-tester.result == 'success') ||
-       needs.carry-browser.result == 'success')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-      - uses: ./.github/actions/prepare-browser
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-      - uses: ./.github/actions/driver
-      - uses: ./.github/actions/fpgen-model
-      - name: Run
-        # Exits 0 with a SKIP result if sundial itself is unreachable -- the
-        # browser was never measured, so neither a pass nor a failure would be
-        # true, and an outage on someone else's host must not block this
-        # repository. Anything sundial actually answers -- rejected credential,
-        # a role that would be served the vectors, a full report where a score
-        # was asked for, a pass rate under the floor -- still fails.
-        #
-        # The only step in this workflow that sees the sundial credential. It
-        # asks for `?auto=1&score=1`, so what comes back is already counts
-        # rather than a report; ci/run_sundial.py checks the session's role
-        # against sundial's own /__auth/me and refuses to open the browser at
-        # all unless the vectors are withheld from it, and refuses to process
-        # anything that is not a score. The artifact below is a grade and counts.
-        env:
-          SUNDIAL_USERNAME: ${{ secrets.SUNDIAL_USERNAME }}
-          SUNDIAL_AUTOMATION_KEY: ${{ secrets.SUNDIAL_AUTOMATION_KEY }}
-        run: xvfb-run -a python3 -m ci.run_sundial --binary "$CAMOUFOX_BINARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: results-sundial
-          path: .ci-work/results/
-          include-hidden-files: true
-          if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
   summary:
     name: Summary
     needs: [resolve, static, build, preflight, fetch-browser, playwright,
-            patch-guards, build-tester, native, growth, carry-browser, sundial]
+            patch-guards, build-tester, native, growth, carry-browser]
     if: always() && needs.resolve.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
@@ -1173,13 +1097,9 @@ jobs:
           if [ "${{ needs.resolve.outputs.browser_changed }}" = "true" ]; then
             required="$required build"
           fi
-          if [ "${{ needs.resolve.outputs.has_sundial }}" = "true" ]; then
-            required="$required sundial"
-          fi
           python3 -m ci.summarize \
             --results-dir .ci-work/results \
             --require $required \
-            --allow-skip sundial \
             --markdown summary.md \
             --out summary.json \
             --browser-version "${{ needs.resolve.outputs.browser_version }}" \
@@ -1208,7 +1128,7 @@ jobs:
         continue-on-error: true
         run: |
           # One rolling comment rather than a new one per push.
-          marker="<!-- camoufox-tests -->"
+          marker="<!-- camoucat-tests -->"
           { echo "$marker"; cat summary.md; } > body.md
           existing=$(gh pr view "${{ github.event.pull_request.number }}" \
             --json comments --jq "[.comments[] | select(.body | startswith(\"$marker\"))][0].id" 2>/dev/null || true)
@@ -1229,14 +1149,11 @@ jobs:
     #
     # A job that was legitimately not applicable is allowed to be skipped -- the
     # build and the preflights when the browser was fetched instead, the fetch
-    # when it was built,
-    # the stealth check on a fork pull request with no credentials or while it is
-    # disabled in ci/sundial.yml. Anything else
-    # that is not `success`, including `skipped`, fails the gate: a suite that
-    # did not run has not passed, and silently skipping one is the cheapest way
-    # to a green tick.
+    # when it was built. Anything else that is not `success`, including
+    # `skipped`, fails the gate: a suite that did not run has not passed, and
+    # silently skipping one is the cheapest way to a green tick.
     needs: [resolve, static, build, preflight, fetch-browser, playwright,
-            patch-guards, build-tester, native, growth, carry-browser, sundial, summary]
+            patch-guards, build-tester, native, growth, carry-browser, summary]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -1246,7 +1163,6 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           BROWSER_CHANGED: ${{ needs.resolve.outputs.browser_changed }}
-          HAS_SUNDIAL: ${{ needs.resolve.outputs.has_sundial }}
           CARRIED: ${{ needs.resolve.outputs.carried }}
         run: |
           python3 - <<'PY'
@@ -1263,7 +1179,6 @@ jobs:
               "build": not built or carried,
               "preflight": not built or carried,
               "fetch-browser": built or carried,
-              "sundial": os.environ.get("HAS_SUNDIAL") != "true",
               "carry-browser": not carried,
           }
           if carried:

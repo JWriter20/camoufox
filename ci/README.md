@@ -13,7 +13,6 @@ resolve ── static ─────────────── lint, tribal
                                 └─ once guards and build-tester pass:
                                      ├─ playwright × 6 shards   (upstream suite + our own)
                                      ├─ native ───────── leaks, contexts, crash recovery
-                                     ├─ sundial ──────── stealth grade
                                      └─ growth × 7 shards  memory growth, one test per runner
                              │
                           summary ──► one comment on the PR ──► gate: "All tests passed"
@@ -21,9 +20,8 @@ resolve ── static ─────────────── lint, tribal
 
 A push to `main` whose tree a passing pull request run already tested (nothing
 else merged in between) runs none of that again. `resolve` finds the run
-(`ci.carry`), `carry-browser` takes over the browser it tested, `sundial` runs
-against it, since a pull request from a fork has no credential for it, and
-`summary` reports the carried results with this run's grade, the newest of each
+(`ci.carry`), `carry-browser` caches the browser it tested for `main` when that
+run built one, and `summary` reports the carried results, the newest of each
 from every attempt of the run (`ci.carry --results`). Each pull request
 run records the tree it tested as a `tested-tree-<tree>` artifact. A push that
 lands any other tree, or whose run's browser has expired (three days), is tested
@@ -38,11 +36,10 @@ in full.
 | `preflight` | `ci.run_prepare`, `ci.run_build --preflight` | Each target only a release builds (linux arm64, windows x86_64 and i686, macos x86_64 and arm64) configures, passes the export tiers, and compiles every source file a patch or an addition touches ([below](#what-a-release-builds)) |
 | `patch-guards` | `ci.run_patch_guards --group spoofing\|automation\|parity`, `ci.run_skiplist_audit` | One guard per shipped behaviour ([`browser/tests/playwright/`](../browser/tests/playwright/README.md)); every skiplist entry still fails |
 | `build-tester` | `ci.run_build_tester` | The raw binary against the anti-detect checks ([README](../browser/tests/build-tester/README.md)) |
-| `playwright` | `ci.run_playwright --shard i/6` | Upstream playwright-python's suite, plus [`browser/tests/playwright/camoufox/`](../browser/tests/playwright/camoufox/README.md) |
+| `playwright` | `ci.run_playwright --shard i/6` | Upstream playwright-python's suite, plus [`browser/tests/playwright/camoucat/`](../browser/tests/playwright/camoucat/README.md) |
 | `native` | `ci.run_native --subset browser` | Leaks, context isolation, crash recovery ([below](#camoucats-own-suite)) |
 | `growth` | `ci.run_native --subset growth --shard i/2` | Memory growth, in two shards |
 | `carry-browser` | | A carried push to `main`: the pull request run's browser, cached for `main` when it was built |
-| `sundial` | `ci.run_sundial` | The stealth grade ([below](#stealth-grade)) |
 | `summary` | `ci.summarize` | Folds every result into one table and a pull request comment |
 | `gate` | | The required check, **`All tests passed`** |
 
@@ -57,29 +54,30 @@ published there in the one `camoucore` package (PyPI and npm), as
 the static job's `python3 -m ci.check_no_driver` fails a pull request that adds
 `python/`, `typescript/`, any `camoucat/` module but its `__init__.py` (camoucore's
 `wrapper-init.py`, byte for byte) and `__main__.py`, or Python or TypeScript
-outside `browser/`, `ci/` and `.github/`. It also fails a test that imports
-`camoucat.<module>` for a module camoucore.camoucat does not have: core modules such as `virtdisplay`, `fpgen_model` and `_warnings` are
+outside `browser/`, `ci/`, `.github/` and `packages/camoufox/`. It also fails a test that imports
+`camoucat.<module>` for a module camoucore.camoucat does not have: core modules such as `virtdisplay`, `browserforge_model` and `_warnings` are
 `camoucore.<module>`.
 
 What this repository still releases is the `camoucat` package on PyPI and npm,
 a **release wrapper** with no launcher code of its own, laid out as camoucore's
 [RELEASING.md](https://github.com/CamouBrowser/camoucore/blob/main/RELEASING.md)
-("The wrapper packages") says:
+("The wrapper packages") says, in [`packages/camoucat/`](../packages/camoucat):
 
 | File | What it is |
 |---|---|
-| [`pyproject.toml`](../pyproject.toml) | `camoucat` on PyPI: depends on `camoucore==X.Y.Z` (and `camoucore[geoip]==X.Y.Z` for the `geoip` extra); the `camoucat` console script is `camoucore.camoucat.__main__:cli` |
-| [`camoucat/`](../camoucat) | `import camoucat` re-exports `camoucore.camoucat`, and `__init__.py` (camoucore's `browser-ci/src/camou_browser_ci/wrapper-init.py`, byte for byte) makes every `camoucat.<m>` the same module as `camoucore.camoucat.<m>`, so a new camoucore module needs nothing here; `__main__.py` makes `python -m camoucat` the CLI |
-| [`npm/`](../npm) | `camoucat` on npm (packed from `npm/`, so its LICENSE is the wrapper's): depends on `camoucore` `X.Y.Z` with a `playwright-core` peer; `index.js` re-exports `camoucore/camoucat` and the `camoucat` bin imports `camoucore/camoucat/cli.js` |
-| [`camoucat_pin/browser-pin.json`](../camoucat_pin/browser-pin.json) and `npm/camoucat_pin/browser-pin.json` | The browser release this wrapper was tested with, byte-identical copies. `{}` in the checkout; `release.yml` stamps both. The launcher reads it before its own as `importlib.resources.files("camoucat_pin") / "browser-pin.json"` (Python) or `camoucat/camoucat_pin/browser-pin.json` (npm) |
-| `camoucat/LICENSE`, `npm/LICENSE` | MIT, the wrapper's licence (camoucore's too). The browser sources stay under the root [LICENSE](../LICENSE) (MPL-2.0), which neither package ships |
+| [`pypi/pyproject.toml`](../packages/camoucat/pypi/pyproject.toml) | `camoucat` on PyPI: depends on `camoucore==X.Y.Z` (and `camoucore[geoip]==X.Y.Z` for the `geoip` extra); the `camoucat` console script is `camoucore.camoucat.__main__:cli` |
+| [`pypi/camoucat/`](../packages/camoucat/pypi/camoucat) | `import camoucat` re-exports `camoucore.camoucat`, and `__init__.py` (camoucore's `browser-ci/src/camou_browser_ci/wrapper-init.py`, byte for byte) makes every `camoucat.<m>` the same module as `camoucore.camoucat.<m>`, so a new camoucore module needs nothing here; `__main__.py` makes `python -m camoucat` the CLI |
+| [`npm/`](../packages/camoucat/npm) | `camoucat` on npm: depends on `camoucore` `X.Y.Z` with a `playwright-core` peer; `index.js` re-exports `camoucore/camoucat` and the `camoucat` bin imports `camoucore/camoucat/cli.js` |
+| [`pypi/camoucat_pin/browser-pin.json`](../packages/camoucat/pypi/camoucat_pin/browser-pin.json) and `npm/camoucat_pin/browser-pin.json` | The browser release this wrapper was tested with, byte-identical copies. `{}` in the checkout; `release.yml` stamps both. The launcher reads it before its own as `importlib.resources.files("camoucat_pin") / "browser-pin.json"` (Python) or `camoucat/camoucat_pin/browser-pin.json` (npm) |
+| [`pypi/README.md`](../packages/camoucat/pypi/README.md) | A link to the repository's README, which is the PyPI page; `ci.release stamp` replaces it with a copy |
+| `pypi/camoucat/LICENSE`, `npm/LICENSE` | MIT, the wrapper's licence (camoucore's too). The browser sources stay under the root [LICENSE](../LICENSE) (MPL-2.0), which neither package ships |
 
 Both manifests must pin the same exact camoucore version, and the two pin
 copies must agree; `python3 -m ci.release driver` prints the version and fails
 otherwise. `ci/check_wrapper.py` checks an installed wrapper against the
 contract (every module aliased, the pin read is the wrapper's, both commands
-run); `.github/actions/driver` and `release.yml` run it. The same wrapper is
-also published under its old name, `camoufox` (see "Releases"). Raising the pin
+run); `.github/actions/driver` and `release.yml` run it. The old `camoufox`
+name has [packages of its own](#the-camoufox-packages). Raising the pin
 is a pull request here, after camoucore has published that version.
 
 Every job that drives the browser installs the driver the same way, through
@@ -87,8 +85,8 @@ Every job that drives the browser installs the driver the same way, through
 
 | `ci/driver-ref` | What the jobs install |
 |---|---|
-| missing or empty (the default) | The wrapper from this checkout, `pip install ".[<extras>]"`, which resolves the pinned `camoucore` from PyPI; where a job asks for npm, `npm/` packed and installed with its pinned camoucore |
-| a camoucore branch, tag or commit | That camoucore commit, checked out into `.ci-work/camoucore` and installed by its `scripts/install-driver.sh <wrapper> <venv> <npm-dir>` (`camoucat`, or `camoufox` for the static job's second install), then this checkout's wrapper on top without dependencies (`pip install --no-deps`, and `npm/` packed and installed), so `camoucat` is that commit's launcher with this repository's pin |
+| missing or empty (the default) | The wrapper from this checkout, `pip install "./packages/camoucat/pypi[<extras>]"`, which resolves the pinned `camoucore` from PyPI; where a job asks for npm, `packages/camoucat/npm` packed and installed with its pinned camoucore |
+| a camoucore branch, tag or commit | That camoucore commit, checked out into `.ci-work/camoucore` and installed by its `scripts/install-driver.sh <wrapper> <venv> <npm-dir>` (`camoucat`, or `camoufox` for the static job's second install), then this checkout's wrapper on top without dependencies (`pip install --no-deps`, and `packages/camoucat/npm` packed and installed), so `camoucat` is that commit's launcher with this repository's pin |
 
 The file holds one ref; lines starting with `#` are ignored. Set it on a branch
 that needs unreleased driver code, and empty it again once that driver is
@@ -121,7 +119,7 @@ A change that needs both the browser and the driver is one pull request here
 and one in camoucore. Each names the other and is tested on the other's head:
 `ci/driver-ref` here names the camoucore branch, and camoucore's
 `python/camoucat/browser-ref` names this pull request (`pull/<number>`), which
-makes camoucore's CI run the `camoufox-dist` build this pull request's `build`
+makes camoucore's CI run the `camoucat-dist` build this pull request's `build`
 job uploaded. That build is kept for three days; camoucore's CI uses it only
 from a branch of this repository or of a fork its
 [`.github/browser-fork-owners`](https://github.com/CamouBrowser/camoucore/blob/main/.github/browser-fork-owners)
@@ -144,7 +142,7 @@ here.
    release, and merge it.
 6. Release camoucore.
 7. Here, in one pull request, empty `ci/driver-ref` and pin the wrapper to that
-   camoucore (`pyproject.toml` and `npm/package.json`). The next release
+   camoucore (`pyproject.toml` and `package.json` in `packages/camoucat/`). The next release
    publishes the wrapper.
 
 ## Which browser, which suite
@@ -174,8 +172,8 @@ An upgrade to a new Firefox is therefore a branch that edits `upstream.sh`.
 ## The Playwright suite
 
 Upstream playwright-python at the resolved tag, fetched fresh every run and run
-unmodified. `ci/pw_camoufox_plugin.py` adapts the environment around it, and
-`ci/suite.py` overlays [`browser/tests/playwright/camoufox/`](../browser/tests/playwright/camoufox/README.md).
+unmodified. `ci/pw_camoucat_plugin.py` adapts the environment around it, and
+`ci/suite.py` overlays [`browser/tests/playwright/camoucat/`](../browser/tests/playwright/camoucat/README.md).
 Why there is no vendored copy: [`browser/tests/playwright/README.md`](../browser/tests/playwright/README.md#why-there-is-no-vendored-suite).
 
 `ci/run_playwright.py` names its targets explicitly, so nothing is left out
@@ -218,7 +216,7 @@ world, so anything the page itself does never reaches it. In the sync API no
 timeout can stop such a hang cleanly. Those modules are listed in
 `ISOLATION_HANGS` in `ci/run_playwright.py` and run directly in the main world,
 counted as fallbacks. The `route_web_socket` gap is real for users too:
-[#775](https://github.com/daijro/camoufox/issues/775).
+[#775](https://github.com/daijro/camoucat/issues/775).
 
 ### The skiplist
 
@@ -249,38 +247,7 @@ authority on what fails; a local run is a hypothesis.
 | Crashes | Killing the browser, the X server, a content process or the driver mid-run leaves nothing behind, and the next launch works (`test_crash_recovery.py`) |
 | Memory growth | One mechanism (iframes, canvas readback, WebGL contexts, workers, script compilation, font measurement) driven N and 4N times, under each identity OS, retains a bounded amount once collected (`test_memory_growth.py`, the `growth` job) |
 | Settled decisions | Every mechanically checkable rule in [`ci/tribal-rules.yml`](tribal-rules.yml) (`test_tribal_rules.py`) |
-| GPU display | `headless="virtual-gpu"` renders on the card `CAMOUFOX_GPU` names, the identity claims that card, and the Xorg server exits with the browser (`test_gpu_display.py`). No runner has a GPU, so the `gpu` subset is run by hand and is not part of `all` |
-
-## Stealth grade
-
-`ci/run_sundial.py` reports **a letter grade and a count**, nothing else: no
-vector name, value or source, and no per-category breakdown. Everything that
-leaves `redact()` is checked against a whitelist (`_PUBLISHABLE`), so adding a
-field fails the run. The request asks for the score only (`?auto=1&score=1`),
-and a full report arriving anyway fails the run.
-
-```json
-{ "grade": "A", "checks_total": 412, "checks_passed": 403, "pass_rate": 0.978,
-  "out_of_scope_failed": 6, "cross_os_total": 24, "cross_os_passed": 5,
-  "os": "linux", "sundial_version": "0.3.1", "schema_version": 1 }
-```
-
-| Setting | Where |
-|---|---|
-| On/off switch, gated categories, `min_pass_rate` | [`ci/sundial.yml`](sundial.yml) |
-| Credential | `SUNDIAL_AUTOMATION_KEY` secret; `SUNDIAL_USERNAME` is optional |
-| Keep an encrypted full report for yourself | `SUNDIAL_REPORT_AGE_RECIPIENT` (an `age` public key) |
-
-Cross-OS checks read the host rather than the disguise, so they are counted
-separately and never scored. Without a credential (a fork pull request) the job
-is skipped and the summary says so.
-
-To see which category fails, run locally; `--explain` is refused under GitHub
-Actions:
-
-```bash
-python3 -m ci.run_sundial --explain --binary /path/to/camoucat-bin
-```
+| GPU display | `headless="virtual-gpu"` renders on the card `CAMOUCAT_GPU` names, the identity claims that card, and the Xorg server exits with the browser (`test_gpu_display.py`). No runner has a GPU, so the `gpu` subset is run by hand and is not part of `all` |
 
 ## Blocking a merge
 
@@ -292,13 +259,8 @@ Anything that is not `success` fails it, including `skipped`, except:
 |---|---|
 | `build`, `preflight` | The browser was fetched, not compiled |
 | `fetch-browser` | The browser was compiled, not fetched |
-| `sundial` | Disabled in `ci/sundial.yml`, or no credential |
 | `carry-browser` | The push to `main` was not carried |
-| every suite but `sundial` | The push to `main` was carried; `summary` requires their results from the pull request run |
-
-`sundial` may also record a `skip` result when the sundial service is
-unreachable. A rejected credential, a full report, or a score under the floor
-still fails.
+| every suite | The push to `main` was carried; `summary` requires their results from the pull request run |
 
 The settings are in [`ci/branch-protection.json`](branch-protection.json). To
 apply them (needs admin):
@@ -322,7 +284,7 @@ Each tier gates the next, so a lint failure never reaches the build:
 | 0 static | lint, self-tests, settled decisions | seconds |
 | 1 browser | build and five preflights (browser sources changed) or fetch (they did not) | minutes to hours |
 | 2a smoke | patch guards, skiplist audit, build-tester | about 15 min |
-| 2b full | Playwright × 6, native, growth × 7, stealth | about 40 min |
+| 2b full | Playwright × 6, native, growth × 7 | about 40 min |
 | 3 gate | the required check | seconds |
 
 | Mechanism | Effect |
@@ -395,16 +357,33 @@ dispatch on main ─► ubo ─► tests ─► plan ─► build-browser ─►
 | Only a tested commit is released | A cut calls `tests.yml` on its commit and continues only if it passes. A promotion requires `All tests passed` on the commit its release was built from, and that commit on `main`. |
 | The browser is built only when its sources changed | `ci.browser_inputs.source_digest()` hashes the browser's sources. Each browser release carries a `manifest.json` with that digest, its commit, and the interface it speaks (`browser/INTERFACE`). A matching release is reused; otherwise `plan` takes the next unused `beta.N`. Nothing is committed: `ci.release set-build` writes the number into the build's tree. |
 | uBlock Origin | Every browser package bundles the uBO release pinned in [`browser/scripts/data/ubo.json`](../browser/scripts/data/ubo.json) under `addons/UBO/` ([`browser/scripts/fetch-ubo.py`](../browser/scripts/fetch-ubo.py)), and the drivers load it from there. A cut reads the pin once, in the `ubo` job before `tests`, and hands it to the tests and every build, so the browser ships the uBO it was tested with. A bump is a reviewed commit (`fetch-ubo.py newest` prints the candidate). Its `manifest.json` (`ubo`) and release notes name it. A reused browser keeps the uBO it was built with. |
-| Builds are attested | `gh attestation verify <file> --repo daijro/camoufox` |
+| Builds are attested | `gh attestation verify <file> --repo daijro/camoucat` |
 | The pairing | `build-library` stamps the browser release built from the same sources into both copies of `browser-pin.json` and the wrapper versions into both manifests (`ci.release stamp --browser-tag <tag> --py-version <v> --npm-version <v>`), builds the wheel, sdist and npm tarball once, and checks that each installs and exposes the pin. To test a branch against a browser release, `ci.release stamp --browser-tag <tag>` without versions writes the pin into the installed packages, as `fetch-browser` does. |
-| `camoufox` | The package's old name is published with every `camoucat`, at the same version, as camoucore's RELEASING.md has an old name's wrapper: `ci.release alias --name camoufox --out <dir>` writes it from the stamped checkout, renamed (`camoufox/`, the `camoufox` command and npm bin, `camoucore.camoufox`, which warns once that the name is now camoucat), depending on `camoucat` at its own version instead of on camoucore, and with no pin of its own, so it cannot drift from `camoucat`. `build-camoufox` builds and checks it, installed with the `camoucat` packages `build-library` built, and `publish-camoufox-pypi` and `publish-camoufox-npm` publish it exactly when `camoucat` went to that registry. No camoucat job waits on a camoufox one, so a camoufox failure leaves the camoucat release whole; re-run the failed jobs once it is fixed. The version counter counts both names on both registries. Pull requests check it too: the static job installs it with `.github/actions/driver` (`wrapper: camoufox`). |
-| What publishes a wrapper | `ci.release lib-plan` publishes when anything the wrapper ships changed (`pyproject.toml`, `camoucat/`, `camoucat_pin/`, `npm/`, or the browser), each registry only if its package differs from the newest one there (`lib-diff`). It refuses a wrapper while `ci/driver-ref` is set or the pinned `camoucore` is missing from PyPI or npm: a stable tag fails, a prerelease publishes the browser alone. |
+| What publishes a wrapper | `ci.release lib-plan` publishes when anything the wrapper ships changed (`packages/camoucat/`, or the browser), each registry only if its package differs from the newest one there (`lib-diff`). It refuses a wrapper while `ci/driver-ref` is set or the pinned `camoucore` is missing from PyPI or npm: a stable tag fails, a prerelease publishes the browser alone. |
 | Promotion | Refused unless the tag is a browser release, its commit is on `main`, and `All tests passed` succeeded on it. The release becomes stable and latest without a rebuild. |
 | Failed publish | Re-run the failed jobs; every tag comes from `plan`. |
 | Credentials | None stored. |
 
 Releases cut before manifests existed (up to `v156.0.1-beta.32`) pair by the tag
 `upstream.sh` names.
+
+### The camoufox packages
+
+Camoucat was called Camoufox. [`packages/camoufox/`](../packages/camoufox) holds the PyPI and npm
+packages under that name. They carry no launcher and no pins: they depend on
+`camoucat>=0.5.10`, so a new install gets the latest `camoucat`, and importing
+or running them warns that the name changed. Because nothing in them follows a
+release, they are published once, by hand, and again only if they themselves
+change (raise both versions together). The version stays below 0.6, so
+a project on npm's `^0.5.x` moves over on its next update. From `packages/camoufox/`:
+
+```bash
+(cd pypi && python3 -m build && twine upload dist/*)
+cd npm && npm publish && npm deprecate camoufox "Camoufox is now Camoucat. Install camoucat instead."
+```
+
+The static job of every pull request installs both on the checkout's `camoucat`
+and runs `ci/check_wrapper.py --launcher camoufox` on them.
 
 ### Real pages
 
@@ -434,8 +413,7 @@ check another release.
 | `python3 -m ci.run_native --subset rules` | | Settled decisions |
 | `python3 -m ci.run_native --subset browser --binary <bin>` | yes | Leaks, contexts, crashes |
 | `python3 -m ci.run_native --subset growth --binary <bin>` | yes | Memory growth; `--shard 1/2` for half |
-| `CAMOUFOX_GPU=<pci> python3 -m ci.run_native --subset gpu --binary <bin>` | yes | `headless="virtual-gpu"` on a real GPU |
-| `python3 -m ci.run_sundial --binary <bin>` | yes | The stealth grade (needs the credential) |
+| `CAMOUCAT_GPU=<pci> python3 -m ci.run_native --subset gpu --binary <bin>` | yes | `headless="virtual-gpu"` on a real GPU |
 | `python3 -m ci.run_real_pages --binary <bin>` | yes | [Real pages](#real-pages) under each identity OS (network, Linux) |
 | `python3 -m ci.summarize --results-dir .ci-work/results` | | The summary table |
 | `GITHUB_EVENT_NAME=schedule python3 -m ci.release target` | | What the train would promote |
@@ -443,7 +421,6 @@ check another release.
 | `python3 -m ci.release paired` | | The release built from this tree |
 | `python3 -m ci.release driver` | | The `camoucore` version the wrapper pins |
 | `<venv>/bin/python ci/check_wrapper.py [--launcher camoufox] [--npm-dir DIR]` | | An installed wrapper is camoucore's launcher (run outside the checkout) |
-| `python3 -m ci.release alias --name camoufox --out <dir>` | | The wrapper under the `camoufox` name, as `release.yml` publishes it |
 | `python3 -m ci.check_no_driver` | | No launcher code in this repository, and no import of an unaliased `camoucat.<module>` |
 | `python3 -m ci.check_driver_ref --on-main` | | `ci/driver-ref` is empty or a full camoucore commit, as `main` requires |
 | `python3 browser/scripts/fetch-ubo.py resolve` | | The uBlock Origin release a cut would bundle |
@@ -461,6 +438,6 @@ checkout (`scripts/install-driver.sh camoucat <venv> -`).
 
 ## Self-tests
 
-`ci/tests/` asserts the pipeline reports honestly: redaction leaks nothing,
-skips carry reasons, shards partition exactly once, and version resolution never
-picks a suite newer than the browser. They run in the `static` job.
+`ci/tests/` asserts the pipeline reports honestly: skips carry reasons, shards
+partition exactly once, and version resolution never picks a suite newer than
+the browser. They run in the `static` job.
