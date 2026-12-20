@@ -72,7 +72,7 @@ def installed(stamped, venv, npm_dir, tmp_path_factory):
     script = Path(CAMOUCORE) / "scripts" / "install-driver.sh"
     _run(["bash", script, "camoucat",
           venv, npm_dir, "geoip"])
-    _run([venv / "bin" / "pip", "install", "-q", "--no-deps", "--force-reinstall", stamped])
+    _run([venv / "bin" / "pip", "install", "-q", "--no-deps", "--force-reinstall", stamped / release.PYPI_DIR])
     packs = tmp_path_factory.mktemp("packs")
     _run(["npm", "pack", "--ignore-scripts", "--pack-destination", packs], cwd=stamped / release.NPM_DIR)
     (tgz,) = packs.glob("*.tgz")

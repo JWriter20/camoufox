@@ -27,12 +27,13 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from . import results
-from ._pytest import parse_junit, run_pytest
+from ._pytest import parse_junit, parse_junit_skip_reasons, run_pytest
 from ._util import REPO_ROOT, RESULTS_DIR, WORK_DIR, run
 from .pw_camoucat_plugin import parse_shard
 
@@ -54,6 +55,20 @@ FILES = {
     # machine with one, with CAMOUCAT_GPU naming the card.
     "gpu": ["test_gpu_display.py"],
 }
+
+# Match the whole message so a missing prerequisite cannot pass by
+# mentioning one of the allowed reasons in its diagnostic.
+ALLOWED_SKIP_REASONS = (
+    r"the browser was launched directly; there is no separate driver to kill",
+    r"no (?:RDD Process|WebExtensions) process in this build's tree",
+    r"\w+: growth stayed under the noise floor "
+    r"\(-?\d+\.\d MB at n=\d+, -?\d+\.\d MB at n=\d+\); nothing to measure a slope against",
+    r"no cached sandbox in this version of FrameTree\.js",
+)
+
+
+def skip_is_allowed(reason: str) -> bool:
+    return any(re.fullmatch(pattern, reason) for pattern in ALLOWED_SKIP_REASONS)
 
 
 def collect(files: List[str], env: Dict[str, str]) -> List[str]:
@@ -169,7 +184,22 @@ def main(argv: Optional[List[str]] = None) -> int:
         f"({tally.get('total', 0)} collected)"
     )
 
-    failing = tally.get("fail", 0) + tally.get("error", 0)
+    # A tolerated skip is still recorded as a skip above; an untolerated one
+    # fails the gate, naming the test and the reason it skipped, so a runner
+    # missing a prerequisite (Xvfb above all) cannot pass having tested
+    # nothing. A skipped test with no reason in junit fails too.
+    skip_reasons = parse_junit_skip_reasons(junit, outcomes) if tally.get("skip") else {}
+    unallowed_skips = [
+        tid
+        for tid, outcome in outcomes.items()
+        if outcome == "skip" and not skip_is_allowed(skip_reasons.get(tid, ""))
+    ]
+    for tid in unallowed_skips:
+        result.note(
+            f"skip outside the allowlist: {tid}: {skip_reasons.get(tid) or '(no reason)'}"
+        )
+
+    failing = tally.get("fail", 0) + tally.get("error", 0) + len(unallowed_skips)
     status = results.PASS if failing == 0 else results.FAIL
     result.finish(status).save(args.results_dir)
     return 0 if status == results.PASS else 1

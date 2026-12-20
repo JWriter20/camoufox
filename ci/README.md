@@ -249,6 +249,12 @@ authority on what fails; a local run is a hypothesis.
 | Settled decisions | Every mechanically checkable rule in [`ci/tribal-rules.yml`](tribal-rules.yml) (`test_tribal_rules.py`) |
 | GPU display | `headless="virtual-gpu"` renders on the card `CAMOUCAT_GPU` names, the identity claims that card, and the Xorg server exits with the browser (`test_gpu_display.py`). No runner has a GPU, so the `gpu` subset is run by hand and is not part of `all` |
 
+The native gate fails on any skip unless its full reason matches a pattern in
+`ALLOWED_SKIP_REASONS` in [ci/run_native.py](run_native.py). A test may
+skip when there is no separate driver to kill, the target process is absent
+from this build, memory growth stays below the noise floor, or FrameTree.js
+has no cached sandbox. A missing Xvfb fails the display tests directly.
+
 ## Blocking a merge
 
 Branch protection on `main` requires one check, **`All tests passed`** (the
