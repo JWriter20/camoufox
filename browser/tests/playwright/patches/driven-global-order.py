@@ -98,7 +98,10 @@ def main() -> int:
     lists = {}
     try:
         server.arrived, server.names = threading.Event(), {}
-        profile, proc = undriven(binary, launch_options(executable_path=str(binary), headless=True, os="linux", exclude_addons=list(DefaultAddons)), url)
+        # Independent draws can disagree on touch support and thus on the global names.
+        options = launch_options(executable_path=str(binary), headless=True, os="linux",
+                                 exclude_addons=list(DefaultAddons))
+        profile, proc = undriven(binary, options, url)
         try:
             if server.arrived.wait(PAGE_TIMEOUT_S):
                 lists["undriven"] = server.names
@@ -106,7 +109,7 @@ def main() -> int:
             subprocess.run(["pkill", "-9", "-f", profile], capture_output=True)
             proc.wait()
         server.arrived, server.names = threading.Event(), {}
-        with Camoucat(executable_path=str(binary), headless=True, os="linux", exclude_addons=list(DefaultAddons)) as browser:
+        with Camoucat(from_options=options) as browser:
             browser.new_page().goto(url)
             if server.arrived.wait(PAGE_TIMEOUT_S):
                 lists["driven"] = server.names
