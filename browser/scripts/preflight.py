@@ -20,8 +20,9 @@ from pathlib import Path
 
 from _mixin import run, temp_cd
 
-# Apple's make 3.81 has neither --output-sync nor --eval; Homebrew installs GNU make as gmake
-MAKE = shutil.which('gmake') or 'make'
+# Apple's make 3.81 lacks --output-sync and --eval. Keep the command name
+# so recursive $(MAKE) also works when Homebrew's path contains spaces.
+MAKE = 'gmake' if shutil.which('gmake') else 'make'
 
 SOURCE_SUFFIXES = {'.c', '.cc', '.cpp', '.m', '.mm', '.S', '.s', '.asm'}
 
