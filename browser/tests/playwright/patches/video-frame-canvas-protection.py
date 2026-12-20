@@ -251,7 +251,10 @@ def main() -> int:
     with Camoucat(**launch_kwargs(os="windows", canvas_noise=True,
                                   i_know_what_im_doing=True)) as browser:
         page = browser.new_page()
-        page.set_content(PROBE)
+        # VideoEncoder and VideoDecoder require a secure context.
+        url = "https://video-frame.camoucat.test/"
+        page.route(url, lambda route: route.fulfill(body=PROBE, content_type="text/html"))
+        page.goto(url)
         page.wait_for_function("() => document.body.dataset.r")
         got = json.loads(page.get_attribute("body", "data-r"))
 
