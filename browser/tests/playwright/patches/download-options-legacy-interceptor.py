@@ -34,7 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import resolve_binary  # noqa: E402
 
-BODY = b"camoufox download guard\n"
+BODY = b"camoucat download guard\n"
 DEADLINE = 60
 
 
@@ -143,12 +143,13 @@ def download(juggler: Juggler, url: str, legacy: bool, directory: str) -> str:
 
 def main() -> int:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Attachment)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/guard.txt"
     failures = []
     with tempfile.TemporaryDirectory() as profile, tempfile.TemporaryDirectory() as downloads:
         juggler = Juggler(resolve_binary(), profile)
         try:
+            # Spawn the browser before any threads start because its pipe uses preexec_fn.
+            threading.Thread(target=server.serve_forever, daemon=True).start()
             juggler.call("Browser.enable", {"attachToDefaultContext": False})
             for legacy in (False, True):
                 directory = os.path.join(downloads, str(legacy).lower())
@@ -162,7 +163,8 @@ def main() -> int:
                     failures.append(f"legacyInterceptor={str(legacy).lower()}: {problem}")
         finally:
             juggler.close()
-    server.shutdown()
+            server.shutdown()
+            server.server_close()
     for failure in failures:
         print(f"FAIL: {failure}")
     if not failures:
