@@ -1,5 +1,8 @@
 """browser/scripts/preflight.py: which objects hold the sources a patch or an addition touches."""
 
+import os
+import runpy
+import shutil
 import sys
 
 from ci._util import BROWSER_ROOT
@@ -69,6 +72,23 @@ def _import_library_dir(objdir, directory, dest, dist_subdir=None):
            "IMPORT_LIBRARY := InstallationDirLayout.lib\n"
            "IMPORT_LIB_FILES := $(IMPORT_LIBRARY)\n"
            f"IMPORT_LIB_DEST {dest}\n")
+
+
+def test_preflight_prefers_gmake_even_in_a_path_with_spaces(tmp_path, monkeypatch):
+    tools = tmp_path / "GNU make"
+    tools.mkdir()
+    (tools / "gmake").symlink_to(shutil.which("gmake") or shutil.which("make"))
+    (tools / "make").symlink_to(shutil.which("false"))
+    monkeypatch.setenv("PATH", str(tools), prepend=os.pathsep)
+    preflight = runpy.run_module("preflight")
+
+    directory = tmp_path / "gfx"
+    _write(directory / "Makefile", "%.o:\n\techo compiled > $@\n")
+    preflight["compile_objects"]({directory: {"New.o"}}, tmp_path)
+    assert (directory / "New.o").read_text() == "compiled\n"
+
+    _import_library_dir(tmp_path, "lib", ":= $(DIST)/lib")
+    assert preflight["shared_import_libraries"](tmp_path) == {}
 
 
 def test_two_directories_installing_one_import_library_fail(tmp_path):
