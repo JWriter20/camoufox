@@ -312,8 +312,10 @@ rules:
     rationale: >-
       A spoofed voice has no engine behind it, and a real voice never errors
       on a plain utterance or ends the instant it starts. So the browser
-      speaks it silently for as long as the text takes at ~150 words per
-      minute. The two config keys that chose between the two tells are gone.
+      speaks it silently. A Windows or macOS identity's voice fires the word
+      boundaries, at the pace, recorded from that OS's own engine; any other
+      voice takes as long as the text does at ~150 words per minute. The two
+      config keys that chose between the two tells are gone.
 
   - id: driven-pages-stay-focused
     title: A driven page stays focused and active, deliberately not stock
@@ -469,10 +471,10 @@ rules:
       - "Stock 159.0 with privacy.resistFingerprinting reports the renderer 'Mozilla', and LibreWolf ships that pref on, so a GPU name over random readback is not what LibreWolf shows either"
     rationale: >-
       Canvas and WebGL pixels come from the host's OS, driver and GPU. On the
-      host's OS the identity claims the GPU Firefox reports there, read from the
-      browser itself because Firefox may render on another device than system
+      host's OS the identity claims no GPU, and the browser reports the one it
+      draws on itself, because Firefox may render on another device than system
       tools name and sanitizes the name its own way. A software renderer is
-      claimed like a GPU: Firefox reads the name and the pixels from one GL
+      reported like a GPU: Firefox reads the name and the pixels from one GL
       context, so a GPU name over software pixels never happens on a real
       machine, and a machine with a broken GPU driver reports llvmpipe too. It
       reads as a server, which is better than a contradiction. On another OS,
@@ -509,8 +511,9 @@ rules:
       the real GPU even though Firefox blanks the adapter strings. Exposure
       follows Firefox's own build rule for the claimed device, so a Linux or
       Intel Mac identity has no navigator.gpu and a Windows or Apple Silicon one
-      does. The adapter is the host's only when the identity claims the host's
-      hardware GPU; otherwise the launchers set the downloadable blocklist's
+      does. The adapter is the host's only for an identity native to the host,
+      which claims no GPU and leaves WebGPU to the browser; for a claimed GPU
+      the launchers set the downloadable blocklist's
       pref to a blocked device, and requestAdapter() resolves to null as it
       does for real users on a blocked or software GPU. The pref is read once at
       startup, so it goes through CAMOU_PREFS. It is written either way,
@@ -982,10 +985,11 @@ rules:
       Stock Firefox releases are official builds with Firefox branding, so
       anything a page can reach must be what that build ships. Camoucat keeps
       its own name only where no page can see it: the binary, window class,
-      profile directory, OS icons, and the logos of the browser's own pages and
-      windows. Those read the same chrome://branding/content/ names, which
-      branding-ui.patch resolves to Camoucat's files in the processes that run
-      only browser UI; browser-ui-branding.py checks both sides. MOZILLA_OFFICIAL also switches on
+      profile directory, OS icons, and the logos and mascot images of the
+      browser's own pages and windows. Those read the same chrome:// names,
+      which branding-ui.patch resolves to Camoucat's files in the processes that
+      run only browser UI; browser-ui-branding.py checks both sides. Network error
+      pages run in a web process, so they keep Firefox's images. MOZILLA_OFFICIAL also switches on
       compile-time telemetry reporting, which base.mozconfig turns back off;
       turns dump() off, which Juggler's readiness line needs, so camoucat.cfg
       turns it back on; and makes Widevine verify host binaries that Camoucat
@@ -1042,9 +1046,8 @@ rules:
       stood then. With nothing merged in between, the squashed commit has that
       tree exactly, so a second run proves nothing new and only gives
       non-deterministic checks another chance to fail after the merge. Main
-      still runs what the pull request could not, the stealth check, and tests
-      in full whenever its tree differs. A cut reuses main's own gate result,
-      the same check a promotion already requires.
+      tests in full whenever its tree differs. A cut reuses main's own gate
+      result, the same check a promotion already requires.
 
   # -------------------------------------------------------------------------
   # Build
