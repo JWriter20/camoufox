@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -55,26 +56,19 @@ FILES = {
     "gpu": ["test_gpu_display.py"],
 }
 
-# The only skips this gate tolerates, by the distinctive part of the reason
-# each skip site passes. These judge nothing rather than miss a prerequisite:
-# there was no separate driver to kill, no such process in this build's tree,
-# growth under the noise floor leaves no slope to measure, or this version of
-# FrameTree.js caches no sandbox. Interpolated details -- a victim's
-# name, a mechanism, the measurements -- are deliberately not spelled out.
-# Everything else fails the gate: a missing Xvfb above all, because a skip
-# reads as green and a runner without the prerequisite would pass having
-# tested nothing (AGENTS.md: "A missing prerequisite fails in CI").
+# Match the whole message so a missing prerequisite cannot pass by
+# mentioning one of the allowed reasons in its diagnostic.
 ALLOWED_SKIP_REASONS = (
-    "no separate driver to kill",
-    "process in this build's tree",
-    "growth stayed under the noise floor",
-    "no cached sandbox in this version of FrameTree.js",
+    r"the browser was launched directly; there is no separate driver to kill",
+    r"no (?:RDD Process|WebExtensions) process in this build's tree",
+    r"\w+: growth stayed under the noise floor "
+    r"\(-?\d+\.\d MB at n=\d+, -?\d+\.\d MB at n=\d+\); nothing to measure a slope against",
+    r"no cached sandbox in this version of FrameTree\.js",
 )
 
 
 def skip_is_allowed(reason: str) -> bool:
-    """Whether a skip carrying `reason` may pass this gate. Fail closed."""
-    return bool(reason) and any(allowed in reason for allowed in ALLOWED_SKIP_REASONS)
+    return any(re.fullmatch(pattern, reason) for pattern in ALLOWED_SKIP_REASONS)
 
 
 def collect(files: List[str], env: Dict[str, str]) -> List[str]:
@@ -194,7 +188,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     # fails the gate, naming the test and the reason it skipped, so a runner
     # missing a prerequisite (Xvfb above all) cannot pass having tested
     # nothing. A skipped test with no reason in junit fails too.
-    skip_reasons = parse_junit_skip_reasons(junit)
+    skip_reasons = parse_junit_skip_reasons(junit, outcomes) if tally.get("skip") else {}
     unallowed_skips = [
         tid
         for tid, outcome in outcomes.items()

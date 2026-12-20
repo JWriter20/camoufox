@@ -244,6 +244,8 @@ def test_allowlisted_skip_reasons(reason):
     [
         "Xvfb is not installed",
         "Xvfb unavailable: Please install Xvfb to use headless mode.",
+        "Xvfb is missing, so there is no separate driver to kill",
+        "no WebExtensions process in this build's tree because Xvfb failed",
         "could not import 'psutil': No module named 'psutil'",
         "needs a GPU: set CAMOUCAT_GPU to the card under test, e.g. CAMOUCAT_GPU=01:00.0",
         "",
@@ -274,7 +276,7 @@ def test_skip_reasons_come_from_junit_without_reversing_a_pass(tmp_path):
         "test_tribal_rules.py::test_lonely": "skip",
         "test_tribal_rules.py::test_retried": "pass",
     }
-    assert parse_junit_skip_reasons(path) == {
+    assert parse_junit_skip_reasons(path, parse_junit(path)) == {
         "test_tribal_rules.py::test_lonely": "no cached sandbox in this version of FrameTree.js",
     }
 
