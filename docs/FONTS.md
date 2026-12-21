@@ -275,7 +275,9 @@ resolve to a reportable family, an unknown family resolves to the default sans, 
 every OS version that reports an alias's target reports the alias, 20 draws stay
 inside `fonts.json`, each face stored exactly once, no subfolders, and no
 basename collisions within a package's group set. The release runs the full
-check; every pull request runs `--quick` on the fonts its build carries.
+check; every pull request runs `--quick` on the fonts its build carries,
+which skips fc-list but still checks that an unknown family resolves to the
+default sans.
 
 ## Known residue
 

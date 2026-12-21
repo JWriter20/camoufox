@@ -16,8 +16,8 @@ For each OS it
   2. checks fonts.json[os] is a subset of what fc-list publishes, allowing the
      alias names bundle/fontconfig/<os>/fonts.conf rewrites (checked with
      fc-match: the alias must resolve to its bundled target);
-  3. checks the CSS generics resolve to a family in fonts.json[os], and an
-     unknown family to the default sans;
+  3. checks the CSS generics resolve to a family in fonts.json[os];
+  3b. checks an unknown family resolves to the default sans (also with --quick);
   4. checks every essential / variant / marker name is in fonts.json[os], and
      every OS version that reports an alias's target reports the alias;
   5. draws _generate_random_font_subset a few times and checks each draw is inside fonts.json[os] and contains the
@@ -280,6 +280,16 @@ def main():
                     fail(f'{os_key}: variant drawn partially: {sorted(vs)}')
             print(f'OK: {args.draws} draws inside fonts.json; sizes {min(sizes)}..{max(sizes)} of {len(reportable)} (base {len(essential)})')
 
+            # A family the bundle lacks (the desktop's UI font, which the
+            # browser chrome asks for) falls back to the default sans, as on
+            # the real OS, not to whichever face fontconfig scores best. One
+            # fc-match: cheap enough for --quick.
+            default_sans = fc(['fc-match', '--format', '%{family}\n', fc_pattern('sans-serif')], conf).split(',')[0].strip()
+            got = fc(['fc-match', '--format', '%{family}\n', 'Camoucat Absent Family'], conf).split(',')[0].strip()
+            if got == default_sans:
+                print(f'OK: an unknown family -> {got}')
+            else:
+                fail(f'{os_key}: an unknown family resolves to {got!r}, not the default sans {default_sans!r}')
             if args.quick:
                 continue
 
@@ -348,15 +358,6 @@ def main():
                     print(f'note: {g} -> {got!r} (not reportable; Gecko resolves system-ui itself)')
                 else:
                     fail(f'{os_key}: {g} resolves to {got!r}, which is not in fonts.json[{os_key}]')
-            # A family the bundle lacks (the desktop's UI font, which the
-            # browser chrome asks for) falls back to the default sans, as on
-            # the real OS, not to whichever face fontconfig scores best.
-            default_sans = fc(['fc-match', '--format', '%{family}\n', 'sans-serif'], conf).split(',')[0].strip()
-            got = fc(['fc-match', '--format', '%{family}\n', 'Camoucat Absent Family'], conf).split(',')[0].strip()
-            if got == default_sans:
-                print(f'OK: an unknown family -> {got}')
-            else:
-                fail(f'{os_key}: an unknown family resolves to {got!r}, not the default sans {default_sans!r}')
             # rejects and scan-time families in the windows conf
             if os_key == 'win':
                 for fam in ('Sitka Small', 'Segoe UI Variable Text'):
