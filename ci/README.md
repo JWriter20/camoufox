@@ -98,7 +98,7 @@ would then fail on a change it never made. The `resolve` job's
 `python3 -m ci.check_driver_ref --on-main` fails `main` on anything else.
 
 The generators that write driver data (`browser/scripts/gen-fonts-json.py`,
-`gen-font-groups.py`) write into a camoucore checkout: `--camoucore <dir>`,
+`gen-font-bases.py`) write into a camoucore checkout: `--camoucore <dir>`,
 `CAMOUCORE_DIR`, or a `camoucore` directory next to this checkout. Their output
 lands through a camoucore pull request. The drift checks here
 (`verify-fonts.py`, `ci/tests/test_essential_aliases.py`,

@@ -8,14 +8,16 @@ the packaged browser can render under that OS's bundled fontconfig, or the
 browser reports a font it cannot draw (a reverse leak). So this script reads
 the group directories that OS reads with fc-scan (bundle/fonts/groups.json
 stores each face once, under the set of OSes that use it), and then keeps only
-the names the per-OS
-font manifest (scripts/data/font-manifests.json) can ever report:
+the names a real machine of that OS reports: the per-OS font manifest
+(scripts/data/font-manifests.json) and every family BrowserForge records for
+Firefox on that OS, whose font lists the launcher draws:
 
   reportable[os] = fc-scan(the groups <os> reads)         # what fontconfig publishes
                  + SCAN_FAMILIES additions                 # opsz instance families
                  + ALIASES (rewritten by fonts.conf)       # Courier -> Courier New ...
                  + SHIPPED_BY_BROWSER                      # Twemoji Mozilla
-                 INTERSECT names(font-manifests.json)      # bases + additions + MARKER_FONTS
+                 INTERSECT names(font-manifests.json)      # OS-version bases + MARKER_FONTS
+                           + browserforge_families(os)     # real Firefox font lists
                  + REPORTABLE_EXTRA                        # camoucat-only additions
 
 The intersection is deliberate: the bundle carries families a real OS never
@@ -32,9 +34,11 @@ Usage (build machine, after the bundle changed):
                                       [--manifest scripts/data/font-manifests.json]
                                       [--print-bases] [--dump-union DIR]
 
-The manifest lists, per OS, the base font sets of each OS version (with their
-real-world share) and the optional additions (Office, LibreOffice, developer
-and web fonts) with their install probability, per OS. --print-bases prints
+It also writes font-lists.json beside fonts.json: the real Firefox font lists
+whose every family renders, which the launcher draws a non-native identity's
+fonts from. The manifest lists, per OS, the base font sets of each OS version
+(with their real-world share), which an identity on its host's own OS claims.
+--print-bases prints
 the OS base lists (intersected with the result) and writes the essential floor
 to the camoucat package's essential-fonts.json, which both launchers read and which
 must be kept in step with this file.
@@ -68,7 +72,17 @@ SCAN_FAMILIES = {
         'Sitka': ['Sitka Small', 'Sitka Subheading', 'Sitka Heading', 'Sitka Display', 'Sitka Banner'],
         'Segoe UI Variable': ['Segoe UI Variable Small', 'Segoe UI Variable Text', 'Segoe UI Variable Display'],
     },
-    'mac': {},
+    'mac': {
+        'Noto Sans Meetei Mayek': ['Noto Sans MeeteiMayek'],
+        'Noto Sans New Tai Lue': ['Noto Sans NewTaiLue'],
+        'Noto Sans Old Persian': ['Noto Sans OldPersian'],
+        'Noto Sans Pau Cin Hau': ['Noto Sans PauCinHau'],
+        'Noto Sans Warang Citi': ['Noto Sans WarangCiti'],
+        'STSong': ['华文宋体'],
+        'Nanum Gothic': ['NanumGothic'],
+        'Nanum Myeongjo': ['NanumMyeongjo'],
+        'Osaka': ['Osaka-Mono'],
+    },
     'lin': {},
 }
 
@@ -90,6 +104,8 @@ ALIASES = {
         'Leelawadee UI Semilight': 'Leelawadee UI',
         'Nirmala Text Semilight': 'Nirmala UI',
         'Nirmala UI Semilight': 'Nirmala UI',
+        'Script': 'Segoe Script',
+        'Franklin Gothic': 'Franklin Gothic Medium',
     },
     # macOS registers each weight of these TTCs as its own family, which
     # fontconfig and fc-scan do not, so they are listed here, reported by each
@@ -104,10 +120,9 @@ ALIASES = {
         'Noto Sans Canadian Aboriginal Regular': 'Noto Sans Canadian Aboriginal',
         'STIX Two Math Regular': 'STIX Two Math',
         'STIX Two Text Regular': 'STIX Two Text',
+        'PingFang MO': 'PingFang HK',
+        'GB18030 Bitmap': 'STSong',
     },
-    # The same block is copied into the linux conf, where one rewrite is live
-    # ("Noto Sans Canadian Aboriginal Regular"). A real Ubuntu does not report
-    # that name, so it stays unreported there; scripts/verify-fonts.py warns.
     # Metric-compatible aliases every stock Linux fontconfig ships
     # (30-metric-aliases.conf, copied into bundle/fontconfig/linux/fonts.conf):
     # a page asking for Arial gets Liberation Sans at Arial's exact metrics, so
@@ -127,9 +142,12 @@ ALIASES = {
         'Palatino Linotype': 'P052',
         'Bookman Old Style': 'URW Bookman',
         'Century Schoolbook': 'C059',
-        'Avant Garde': 'URW Gothic',
-        'Zapf Chancery': 'Z003',
         'Symbol': 'Standard Symbols PS',
+        'Nimbus Sans L': 'Nimbus Sans',
+        'Nimbus Roman No9 L': 'Nimbus Roman',
+        'Nimbus Mono L': 'Nimbus Mono PS',
+        'Standard Symbols L': 'Standard Symbols PS',
+        'Dingbats': 'D050000L',
     },
 }
 
@@ -205,9 +223,22 @@ def manifest_names(man, os_key):
     names = set()
     for base in man[os_key]['bases'].values():
         names.update(base['fonts'])
-    for add in man[os_key]['additions']:
-        names.update(add['fonts'])
     return names
+
+
+def browserforge_lists(os_key):
+    """[(font list, probability)]: the Firefox font lists BrowserForge records on this OS."""
+    from browserforge import Generator
+    return Generator().trace('fonts', browser='firefox', os={'win': 'windows', 'mac': 'macos', 'lin': 'linux'}[os_key])
+
+
+def drawable_lists(lists, reportable):
+    """The lists every family of which this OS's bundle renders, their probabilities renormalised:
+    what the launcher draws a non-native identity's fonts from (font-lists.json)."""
+    keep = [(sorted(fonts), p) for fonts, p in lists if set(fonts) <= reportable]
+    total = sum(p for _, p in keep)
+    keep.sort(key=lambda lp: (-lp[1], lp[0]))
+    return [{'p': round(p / total, 6), 'fonts': fonts} for fonts, p in keep]
 
 
 def main():
@@ -216,7 +247,7 @@ def main():
     add_camoucore_argument(ap)
     ap.add_argument('--out', default=None, help='default: fonts.json in the camoucore checkout')
     ap.add_argument('--manifest', default=os.path.join(REPO, 'scripts', 'data', 'font-manifests.json'),
-                    help='per-OS font manifest (bases + additions)')
+                    help='per-OS font manifest (OS-version bases)')
     ap.add_argument('--print-bases', action='store_true', help='print OS base lists as Python literals')
     ap.add_argument('--dump-union', default=None, help='dir to write <os>-union.txt / <os>-unreported.txt')
     args = ap.parse_args()
@@ -226,6 +257,7 @@ def main():
 
     man = load_manifest(args)
     result = {}
+    font_lists = {}
     bases_out = {}
     for os_key in OSDIRS:
         union = scan_families(bundle_dirs_for(args.bundle, os_key))
@@ -238,11 +270,15 @@ def main():
             union.add(name)
         union.update(SHIPPED_BY_BROWSER[os_key])
 
-        wanted = manifest_names(man, os_key) | set(MARKER_FONTS[os_key])
-        reportable = union & wanted
-        # An alias is rewritten unconditionally by fonts.conf, so it is renderable
-        # for every identity whose list has the target; report it always (the
-        # bases below carry it, and the real OS resolves every one of them).
+        lists = browserforge_lists(os_key)
+        real = {family for fonts, _ in lists for family in fonts}
+        wanted = manifest_names(man, os_key) | set(MARKER_FONTS[os_key]) | real
+        # Gecko looks families up case-insensitively, and real lists hold both spellings ("AVENIR").
+        renderable = {name.lower() for name in union}
+        reportable = {name for name in wanted if name.lower() in renderable}
+        # An alias renders through fonts.conf wherever its target is bundled, and
+        # only when the identity's list claims it (font-hijacker.patch), so every
+        # one is reportable.
         reportable |= set(ALIASES[os_key])
         # Families whose mere presence makes CreepJS-class detectors infer
         # Windows 11 (measured 2026-09-14: a Linux identity that drew Cascadia
@@ -255,13 +291,20 @@ def main():
             if name not in union:
                 sys.exit(f'{os_key}: REPORTABLE_EXTRA {name} is not renderable')
             reportable.add(name)
-        unbundled = sorted(wanted - union)
+        unbundled = sorted(name for name in wanted if name.lower() not in renderable)
+        font_lists[os_key] = drawable_lists(lists, reportable)
+        print(f'{os_key}: {len(font_lists[os_key])} of {len(lists)} real Firefox font lists render, '
+              f'{sum(p for fonts, p in lists if set(fonts) <= reportable):.1%} of them by probability',
+              file=sys.stderr)
         unreported = sorted(union - reportable)
         result[os_key] = sorted(reportable)
         print(f'{os_key}: {len(union)} renderable families from '
               f'{"+".join(os.path.basename(d) for d in bundle_dirs_for(args.bundle, os_key))}, '
               f'{len(result[os_key])} reportable, {len(unreported)} renderable-but-unreported, '
               f'{len(unbundled)} manifest names unbundled', file=sys.stderr)
+        if real - reportable:
+            print(f'{os_key}: BrowserForge families the bundle cannot render: {sorted(real - reportable)}',
+                  file=sys.stderr)
         if args.dump_union:
             os.makedirs(args.dump_union, exist_ok=True)
             for tag, data in (('union', sorted(union)), ('unreported', unreported), ('unbundled', unbundled)):
@@ -295,18 +338,21 @@ def main():
             fh.write(f'\t"{os_key}": [\n' + ',\n'.join(rows) + '\n\t]' + (',' if i < 2 else '') + '\n')
         fh.write('}\n')
     print(f'wrote {args.out}', file=sys.stderr)
+    lists_out = os.path.join(os.path.dirname(args.out), 'font-lists.json')
+    with open(lists_out, 'w', encoding='utf-8') as fh:
+        # One list per line, so a data update diffs by list.
+        fh.write('{\n')
+        for i, os_key in enumerate(('win', 'mac', 'lin')):
+            rows = ',\n'.join('\t\t' + json.dumps(entry, ensure_ascii=False) for entry in font_lists[os_key])
+            fh.write(f'\t"{os_key}": [\n{rows}\n\t]' + (',' if i < 2 else '') + '\n')
+        fh.write('}\n')
+    print(f'wrote {lists_out}', file=sys.stderr)
 
     if args.print_bases:
         for os_key, bases in bases_out.items():
             for key, fonts in bases.items():
                 print(f'# {os_key} base {key}: {len(fonts)} families')
                 print(json.dumps(fonts, ensure_ascii=False))
-        # additions pools, for the record
-        for os_key in OSDIRS:
-            base_all = set()
-            for b in bases_out[os_key].values():
-                base_all.update(b)
-            print(f'# {os_key} additions pool (reportable minus every base): {len(set(result[os_key]) - base_all)}')
 
         # _ESSENTIAL_FONTS_* is the floor UNDER whichever base was drawn, so it
         # is the INTERSECTION of the bases, not any one of them. Making it a

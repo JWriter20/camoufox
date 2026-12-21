@@ -79,14 +79,13 @@ reverse leak.
 The per-OS list of families the launcher may REPORT is generated from these
 files, in this order, and checked by scripts/verify-fonts.py:
 
-    scripts/gen-fonts-json.py     bundle + font-manifests.json -> fonts.json
-                                  (--print-bases also prints the
-                                  _ESSENTIAL_FONTS_* literals for
-                                  the driver's fingerprints.py, which are
-                                  the INTERSECTION of that OS's version bases)
-    scripts/gen-font-groups.py    fonts.json + font-manifests.json ->
-                                  font-groups.json (the addition units, each
-                                  with its own real-world probability) and
+    scripts/gen-fonts-json.py     bundle + font-manifests.json + BrowserForge's
+                                  Firefox font lists -> fonts.json and
+                                  font-lists.json (the real lists the draw
+                                  picks from); --print-bases also writes
+                                  essential-fonts.json, the INTERSECTION of
+                                  that OS's version bases
+    scripts/gen-font-bases.py     fonts.json + font-manifests.json ->
                                   font-bases.json (the OS-version bases with
                                   their weights)
 
