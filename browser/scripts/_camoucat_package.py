@@ -1,6 +1,6 @@
 """Where the camoucat driver keeps its launcher data.
 
-fonts.json, font-groups.json, font-bases.json, essential-fonts.json,
+fonts.json, font-lists.json, font-bases.json, essential-fonts.json,
 font-prefs.json and launcher-constants.json ship inside the launcher,
 camoucore.camoucat (the `camoucore` package), whose source is
 python/camoucat/src in
@@ -8,7 +8,7 @@ https://github.com/CamouBrowser/camoucore. This repository does not carry
 them (its `camoucat` package is only the release wrapper's stubs).
 
 * Checks (verify-fonts.py, the tests) read the INSTALLED driver: package_dir().
-* Generators (gen-fonts-json.py, gen-font-groups.py) read and write a camoucore
+* Generators (gen-fonts-json.py, gen-font-bases.py) read and write a camoucore
   CHECKOUT: camoucore_package_dir(). Name it with --camoucore DIR or the
   CAMOUCORE_DIR environment variable; the default is a `camoucore` directory
   beside this repository. Their output lands through a camoucore pull request,

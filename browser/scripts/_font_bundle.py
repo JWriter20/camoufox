@@ -28,7 +28,7 @@ def read_groups(fonts):
     """
     path = os.path.join(fonts, 'groups.json')
     if not os.path.exists(path):
-        sys.exit(f'{path} is missing: run `make fonts-extract`, or scripts/gen-font-groups.py '
+        sys.exit(f'{path} is missing: run `make fonts-extract`, or scripts/gen-font-bases.py '
                  f'after changing the bundle')
     with open(path, encoding='utf-8') as fh:
         data = json.load(fh)

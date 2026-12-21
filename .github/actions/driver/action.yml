@@ -133,11 +133,18 @@ runs:
         "$VENV/bin/python" -m pip install --no-deps "$SRC/pypi" ${ALSO:+"$ALSO/pypi"}
         if [ -n "$NPM_DIR" ]; then
           pack=$(mktemp -d)
+          # As --no-deps above: the wrapper's camoucore pin names the version
+          # just installed from the ref, so npm does not add the pinned release
+          # beside it when the ref is newer.
+          version=$(node -p 'require(process.argv[1]).version' "$NPM_DIR/node_modules/camoucore/package.json")
           for dir in "$SRC" $ALSO; do
-            (cd "$dir/npm" && npm pack --ignore-scripts --pack-destination "$pack" >/dev/null)
+            copy=$(mktemp -d)
+            cp -r "$dir/npm/." "$copy"
+            if grep -q '"camoucore"' "$copy/package.json"; then
+              (cd "$copy" && npm pkg set "dependencies.camoucore=$version")
+            fi
+            (cd "$copy" && npm pack --ignore-scripts --pack-destination "$pack" >/dev/null)
           done
-          # camoucore is already in NPM_DIR at the ref's version, which
-          # satisfies the wrapper's pin while the two agree.
           npm i --prefix "$NPM_DIR" --no-audit --no-fund "$pack"/*.tgz
         fi
 

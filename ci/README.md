@@ -86,7 +86,7 @@ Every job that drives the browser installs the driver the same way, through
 | `ci/driver-ref` | What the jobs install |
 |---|---|
 | missing or empty (the default) | The wrapper from this checkout, `pip install "./packages/camoucat/pypi[<extras>]"`, which resolves the pinned `camoucore` from PyPI; where a job asks for npm, `packages/camoucat/npm` packed and installed with its pinned camoucore |
-| a camoucore branch, tag or commit | That camoucore commit, checked out into `.ci-work/camoucore` and installed by its `scripts/install-driver.sh <wrapper> <venv> <npm-dir>` (`camoucat`, or `camoufox` for the static job's second install), then this checkout's wrapper on top without dependencies (`pip install --no-deps`, and `packages/camoucat/npm` packed and installed), so `camoucat` is that commit's launcher with this repository's pin |
+| a camoucore branch, tag or commit | That camoucore commit, checked out into `.ci-work/camoucore` and installed by its `scripts/install-driver.sh <wrapper> <venv> <npm-dir>` (`camoucat`, or `camoufox` for the static job's second install), then this checkout's wrapper on top without dependencies (`pip install --no-deps`, and `packages/camoucat/npm` packed with its camoucore pin set to the version just installed, and installed), so `camoucat` is that commit's launcher with this repository's pin |
 
 The file holds one ref; lines starting with `#` are ignored. Set it on a branch
 that needs unreleased driver code, and empty it again once that driver is
@@ -98,7 +98,7 @@ would then fail on a change it never made. The `resolve` job's
 `python3 -m ci.check_driver_ref --on-main` fails `main` on anything else.
 
 The generators that write driver data (`browser/scripts/gen-fonts-json.py`,
-`gen-font-groups.py`) write into a camoucore checkout: `--camoucore <dir>`,
+`gen-font-bases.py`) write into a camoucore checkout: `--camoucore <dir>`,
 `CAMOUCORE_DIR`, or a `camoucore` directory next to this checkout. Their output
 lands through a camoucore pull request. The drift checks here
 (`verify-fonts.py`, `ci/tests/test_essential_aliases.py`,
