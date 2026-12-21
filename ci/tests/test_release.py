@@ -602,3 +602,11 @@ def test_a_configured_signing_job_must_pass_before_the_browser_is_published():
     publish = jobs["publish-browser"]
     assert "sign-windows" in publish["needs"]
     assert "(needs.sign-windows.result == 'success' || vars.ARTIFACT_SIGNING_ACCOUNT == '')" in publish["if"]
+
+
+def test_a_package_with_a_path_outside_it_is_refused(tmp_path):
+    package = tmp_path / "win.zip"
+    with zipfile.ZipFile(package, "w") as z:
+        z.writestr("../outside.exe", b"pe")
+    with pytest.raises(SystemExit):
+        release.main(["pe-extract", "--zip", str(package), "--dir", str(tmp_path / "pe")])

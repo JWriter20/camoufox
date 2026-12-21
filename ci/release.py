@@ -915,7 +915,9 @@ def cmd_pe_extract(args: argparse.Namespace) -> int:
         if not entries:
             die(f"{args.zip} holds no .exe or .dll: not a Windows package")
         for info in entries:
-            z.extract(info, args.dir)
+            # extract() rewrites an unsafe name, and pe-replace reads by the original one.
+            if z.extract(info, args.dir) != os.path.normpath(os.path.join(args.dir, info.filename)):
+                die(f"{args.zip} holds an unsafe path: {info.filename}")
     log(f"extracted {len(entries)} files to sign from {args.zip}")
     return 0
 

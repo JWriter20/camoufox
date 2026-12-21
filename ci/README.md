@@ -380,8 +380,9 @@ Releases cut before manifests existed (up to `v156.0.1-beta.32`) pair by the tag
 Signing](https://learn.microsoft.com/azure/artifact-signing/). The certificate
 names the publisher whose identity Microsoft validated. It lives three days, so
 every signature is timestamped. Windows checks the signature when it runs a
-file; no page can see it. Until step 4 is done the job is skipped and the
-packages are published unsigned. One-time setup:
+file; no page can see it. While the
+`ARTIFACT_SIGNING_ACCOUNT` variable is unset the job is skipped and the packages
+are published unsigned; once it is set, a failure to sign stops the release. One-time setup:
 
 1. In a pay-as-you-go Azure subscription, create an Artifact Signing account
    and pass its organization identity validation.
@@ -390,8 +391,11 @@ packages are published unsigned. One-time setup:
    GitHub Actions with the subject `repo:daijro/camoucat:environment:release-signing`,
    and the **Artifact Signing Certificate Profile Signer** role on the
    certificate profile.
-4. In the repository, create the `release-signing` environment and set these
-   repository variables. They are identifiers, not secrets:
+4. In the repository, create the `release-signing` environment and limit its
+   deployment branches to `main`. Without that limit, a workflow on any branch
+   could sign its own files as the publisher.
+5. Set these repository variables, `ARTIFACT_SIGNING_ACCOUNT` last. They are
+   identifiers, not secrets:
 
    | Variable | Value |
    |---|---|
@@ -402,7 +406,8 @@ packages are published unsigned. One-time setup:
    | `ARTIFACT_SIGNING_ACCOUNT` | The signing account's name |
    | `ARTIFACT_SIGNING_PROFILE` | The certificate profile's name |
 
-`python3 -m ci.release pe-extract` and `pe-replace` take the files out of a
+`python3 -m ci.release pe-extract --zip <package> --dir <dir>` and `pe-replace`
+with the same arguments take the files out of a
 package and put the signed ones back, keeping every entry's Unix mode.
 
 ### The camoufox packages
