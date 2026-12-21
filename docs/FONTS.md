@@ -253,7 +253,10 @@ Linux: generics resolve as a stock Ubuntu does (`sans-serif` → Noto Sans,
 `conf.d` order. Windows: `sans-serif` → Arial, `serif` → Times New Roman,
 `monospace` → Consolas, `cursive` → Comic Sans MS, plus `MS Shell Dlg 2 ->
 Tahoma`, the `Sitka` / `Segoe UI Variable` scan-time instance families and the
-alias block above. macOS: Helvetica / Times / Menlo / Apple Chancery / Zapfino.
+alias block above. macOS: Helvetica / Times / Menlo / Apple Chancery / Zapfino. All three
+carry stock's 49-sansserif rule, so a family the bundle lacks (the desktop's
+UI font, which the browser chrome asks for) resolves to the default sans, not
+to whichever face fontconfig scores best (Cascadia Code).
 `system-ui` is left to Gecko, which resolves it itself. The
 `<dir prefix="cwd">fonts</dir>` line that `utils.py` rewrites is kept in all
 three — `verify-fonts.py` fails if it is missing.
@@ -268,11 +271,13 @@ cd python && python3 -m pytest -q -k "font or humanize or launch_environment"
 
 The full run checks, per OS: `fonts.json[os]` ⊆ what `fc-list` publishes (aliases
 resolved via `fc-match`), no file reachable outside that OS's groups, generics
-resolve to a reportable family, essential / variant / marker ⊆ `fonts.json`,
+resolve to a reportable family, an unknown family resolves to the default sans, essential / variant / marker ⊆ `fonts.json`,
 every OS version that reports an alias's target reports the alias, 20 draws stay
 inside `fonts.json`, each face stored exactly once, no subfolders, and no
 basename collisions within a package's group set. The release runs the full
-check; every pull request runs `--quick` on the fonts its build carries.
+check; every pull request runs `--quick` on the fonts its build carries,
+which skips fc-list but still checks that an unknown family resolves to the
+default sans.
 
 ## Known residue
 
