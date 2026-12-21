@@ -86,7 +86,7 @@ Every job that drives the browser installs the driver the same way, through
 | `ci/driver-ref` | What the jobs install |
 |---|---|
 | missing or empty (the default) | The wrapper from this checkout, `pip install "./packages/camoucat/pypi[<extras>]"`, which resolves the pinned `camoucore` from PyPI; where a job asks for npm, `packages/camoucat/npm` packed and installed with its pinned camoucore |
-| a camoucore branch, tag or commit | That camoucore commit, checked out into `.ci-work/camoucore` and installed by its `scripts/install-driver.sh <wrapper> <venv> <npm-dir>` (`camoucat`, or `camoufox` for the static job's second install), then this checkout's wrapper on top without dependencies (`pip install --no-deps`, and `packages/camoucat/npm` packed and installed), so `camoucat` is that commit's launcher with this repository's pin |
+| a camoucore branch, tag or commit | That camoucore commit, checked out into `.ci-work/camoucore` and installed by its `scripts/install-driver.sh <wrapper> <venv> <npm-dir>` (`camoucat`, or `camoufox` for the static job's second install), then this checkout's wrapper on top without dependencies (`pip install --no-deps`, and `packages/camoucat/npm` packed with its camoucore pin set to the version just installed, and installed), so `camoucat` is that commit's launcher with this repository's pin |
 
 The file holds one ref; lines starting with `#` are ignored. Set it on a branch
 that needs unreleased driver code, and empty it again once that driver is
