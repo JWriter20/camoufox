@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import shutil
+import zipfile
 
 import pytest
 import yaml
@@ -548,3 +549,56 @@ def test_the_camoufox_packages_install_the_latest_camoucat():
     for copy, of in (("pypi/camoufox/__init__.py", "pypi/camoucat/__init__.py"),
                      ("pypi/camoufox/LICENSE", "pypi/camoucat/LICENSE"), ("npm/LICENSE", "npm/LICENSE")):
         assert (old / copy).read_bytes() == (old.parent / "camoucat" / of).read_bytes(), copy
+
+
+def _zip_entry(name, mode):
+    info = zipfile.ZipInfo(name, date_time=(2026, 11, 1, 12, 0, 0))
+    info.create_system = 3
+    info.external_attr = mode << 16
+    info.compress_type = zipfile.ZIP_DEFLATED
+    return info
+
+
+def test_signed_executables_replace_theirs_and_every_other_entry_is_kept(tmp_path):
+    package = tmp_path / "camoucat-win.x86_64.zip"
+    with zipfile.ZipFile(package, "w") as z:
+        z.writestr(_zip_entry("camoucat.exe", 0o100755), b"unsigned exe")
+        z.writestr(_zip_entry("gmp-clearkey/0.1/clearkey.dll", 0o100644), b"unsigned dll")
+        z.writestr(_zip_entry("fonts/W/ヒラギノ角ゴシック W3.ttc", 0o100644), b"font")
+        z.writestr(_zip_entry("addons/UBO/", 0o40755), b"")
+    before = {i.filename: i for i in zipfile.ZipFile(package).infolist()}
+
+    out = tmp_path / "pe"
+    release.main(["pe-extract", "--zip", str(package), "--dir", str(out)])
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()) == [
+        "camoucat.exe", "gmp-clearkey/0.1/clearkey.dll"]
+    (out / "camoucat.exe").write_bytes(b"signed exe")
+    (out / "gmp-clearkey/0.1/clearkey.dll").write_bytes(b"signed dll")
+    release.main(["pe-replace", "--zip", str(package), "--dir", str(out)])
+
+    with zipfile.ZipFile(package) as z:
+        assert [i.filename for i in z.infolist()] == list(before)
+        assert z.read("camoucat.exe") == b"signed exe"
+        assert z.read("gmp-clearkey/0.1/clearkey.dll") == b"signed dll"
+        assert z.read("fonts/W/ヒラギノ角ゴシック W3.ttc") == b"font"
+        for info in z.infolist():
+            old = before[info.filename]
+            assert (info.external_attr, info.create_system, info.date_time, info.compress_type) == (
+                old.external_attr, old.create_system, old.date_time, old.compress_type)
+    assert not list(tmp_path.glob("*.zip.*"))
+
+
+def test_a_package_without_executables_is_refused(tmp_path):
+    package = tmp_path / "camoucat-lin.x86_64.zip"
+    with zipfile.ZipFile(package, "w") as z:
+        z.writestr(_zip_entry("camoucat-bin", 0o100755), b"elf")
+    with pytest.raises(SystemExit):
+        release.main(["pe-extract", "--zip", str(package), "--dir", str(tmp_path / "pe")])
+
+
+def test_a_configured_signing_job_must_pass_before_the_browser_is_published():
+    jobs = yaml.safe_load((release.REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))["jobs"]
+    assert "vars.ARTIFACT_SIGNING_ACCOUNT != ''" in jobs["sign-windows"]["if"]
+    publish = jobs["publish-browser"]
+    assert "sign-windows" in publish["needs"]
+    assert "(needs.sign-windows.result == 'success' || vars.ARTIFACT_SIGNING_ACCOUNT == '')" in publish["if"]

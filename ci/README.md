@@ -349,9 +349,9 @@ tag vX.Y.Z ─► plan ─► build-library ─► promote-browser ─► publis
   dispatched on)                                                     │
      ┌───────────────────────────────────────────────────────────────┘
      ▼
-dispatch on main ─► ubo ─► tests ─► plan ─► build-browser ─► publish-browser
-                  (AMO's  (tests.yml,       (only if its      v156.0.1-beta.N
-                   newest) unless main's     sources changed)  (prerelease)
+dispatch on main ─► ubo ─► tests ─► plan ─► build-browser ─► sign-windows ─► publish-browser
+                  (AMO's  (tests.yml,       (only if its     (Windows)       v156.0.1-beta.N
+                   newest) unless main's     sources changed)                 (prerelease)
                            run passed it)
 ```
 
@@ -364,14 +364,46 @@ dispatch on main ─► ubo ─► tests ─► plan ─► build-browser ─►
 | The browser is built only when its sources changed | `ci.browser_inputs.source_digest()` hashes the browser's sources. Each browser release carries a `manifest.json` with that digest, its commit, and the interface it speaks (`browser/INTERFACE`). A matching release is reused; otherwise `plan` takes the next unused `beta.N`. Nothing is committed: `ci.release set-build` writes the number into the build's tree. |
 | uBlock Origin | Every browser package bundles the uBO release pinned in [`browser/scripts/data/ubo.json`](../browser/scripts/data/ubo.json) under `addons/UBO/` ([`browser/scripts/fetch-ubo.py`](../browser/scripts/fetch-ubo.py)), and the drivers load it from there. A cut reads the pin once, in the `ubo` job before `tests`, and hands it to the tests and every build, so the browser ships the uBO it was tested with. A bump is a reviewed commit (`fetch-ubo.py newest` prints the candidate). Its `manifest.json` (`ubo`) and release notes name it. A reused browser keeps the uBO it was built with. |
 | Builds are attested | `gh attestation verify <file> --repo daijro/camoucat` |
+| Windows builds are signed | Once [set up](#signing), `sign-windows` Authenticode-signs every unsigned `.exe` and `.dll` in the Windows packages before they are published, and fails the release if any file is left without a valid signature. |
 | The pairing | `build-library` stamps the browser release built from the same sources into both copies of `browser-pin.json` and the wrapper versions into both manifests (`ci.release stamp --browser-tag <tag> --py-version <v> --npm-version <v>`), builds the wheel, sdist and npm tarball once, and checks that each installs and exposes the pin. To test a branch against a browser release, `ci.release stamp --browser-tag <tag>` without versions writes the pin into the installed packages, as `fetch-browser` does. |
 | What publishes a wrapper | `ci.release lib-plan` publishes when anything the wrapper ships changed (`packages/camoucat/`, or the browser), each registry only if its package differs from the newest one there (`lib-diff`). It refuses a wrapper while `ci/driver-ref` is set or the pinned `camoucore` is missing from PyPI or npm: a stable tag fails, a prerelease publishes the browser alone. |
 | Promotion | Refused unless the tag is a browser release, its commit is on `main`, and `All tests passed` succeeded on it. The release becomes stable and latest without a rebuild. |
 | Failed publish | Re-run the failed jobs; every tag comes from `plan`. |
-| Credentials | None stored. |
+| Credentials | None stored. Azure signing trusts the `release-signing` environment's OIDC token. |
 
 Releases cut before manifests existed (up to `v156.0.1-beta.32`) pair by the tag
 `upstream.sh` names.
+
+### Signing
+
+`sign-windows` signs with [Azure Artifact
+Signing](https://learn.microsoft.com/azure/artifact-signing/). The certificate
+names the publisher whose identity Microsoft validated. It lives three days, so
+every signature is timestamped. Windows checks the signature when it runs a
+file; no page can see it. Until step 4 is done the job is skipped and the
+packages are published unsigned. One-time setup:
+
+1. In a pay-as-you-go Azure subscription, create an Artifact Signing account
+   and pass its organization identity validation.
+2. Create a **Public Trust** certificate profile on the validated identity.
+3. Register an app in Microsoft Entra ID. Give it a federated credential for
+   GitHub Actions with the subject `repo:daijro/camoucat:environment:release-signing`,
+   and the **Artifact Signing Certificate Profile Signer** role on the
+   certificate profile.
+4. In the repository, create the `release-signing` environment and set these
+   repository variables. They are identifiers, not secrets:
+
+   | Variable | Value |
+   |---|---|
+   | `AZURE_CLIENT_ID` | The app registration's application (client) ID |
+   | `AZURE_TENANT_ID` | The Entra tenant ID |
+   | `AZURE_SUBSCRIPTION_ID` | The subscription holding the signing account |
+   | `ARTIFACT_SIGNING_ENDPOINT` | The account's region endpoint, such as `https://eus.codesigning.azure.net/` |
+   | `ARTIFACT_SIGNING_ACCOUNT` | The signing account's name |
+   | `ARTIFACT_SIGNING_PROFILE` | The certificate profile's name |
+
+`python3 -m ci.release pe-extract` and `pe-replace` take the files out of a
+package and put the signed ones back, keeping every entry's Unix mode.
 
 ### The camoufox packages
 
