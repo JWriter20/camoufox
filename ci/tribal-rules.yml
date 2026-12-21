@@ -315,13 +315,17 @@ rules:
     evidence:
       - "daijro/camoucat#779 made the host's snapped count the value whenever the browser was not pinned, and turned pinning off by default (2026-09-17)"
       - "CamouBrowser/camoucore#110, #111: an M5 Ultra Mac Studio reported 32 on every identity; BrowserForge's macOS Firefox counts are 8 (44%), 10 (33%), 12, 14, 4, 18, 16, 11"
+      - "Pinning stays on by default (decided 2026-12-21): a page can count the cores that run at once with short worker tasks in 0.2-0.7 s and about a CPU-second, cheap enough to run on every visit; on the M5 Ultra it read 28-32 run after run"
     rationale: >-
       The drawn count is kept on every host, snapped into the counts real
       machines ship with and capped by the host's cores, so the browser never
       claims more than it can run. The host's count is used only when nothing
       was drawn. The browser is pinned to the drawn count by default where
       the OS can pin (Linux, Windows), so a page timing parallel workers
-      measures what it is told; pin_cpu_cores=False is the opt-out. macOS
+      measures what it is told; pin_cpu_cores=False is the opt-out. Pinning
+      costs the browser the host's other cores; it stays on because the
+      measurement is cheap, not a lab benchmark. Revisit it only with evidence
+      that pages do not time workers, or that the cost matters more. macOS
       cannot pin, so a page there can measure the host's parallelism: that is
       the residual, accepted because reporting the host's count is wrong on
       every page, not only on the few that time workers.
