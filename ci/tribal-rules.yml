@@ -286,6 +286,61 @@ rules:
       parity and automation guards pass with it.
 
   # -------------------------------------------------------------------------
+  # Identity
+  # -------------------------------------------------------------------------
+
+  - id: identity-values-are-drawn-not-the-hosts
+    title: A value a page reads about the machine is the drawn identity's, never the host's
+    check: manual   # the launcher's tests in CamouBrowser/camoucore
+    evidence:
+      - "daijro/camoucat#779 (2026-09-24) replaced the drawn core count with the host's; on a 36-core Mac Studio every identity reported 32, a count BrowserForge records for no macOS Firefox"
+      - "CamouBrowser/camoucore#110: 30 of 30 macOS launches on that Studio reported devicePixelRatio 1 beside MacBook screens recorded only at 2"
+    rationale: >-
+      The identity is drawn whole from recorded real devices so that it is
+      one machine that exists and is not this one. A value taken from the
+      host instead is the same on every identity launched there, which links
+      them, and on an uncommon host (a workstation, a server) it is a value no
+      real device of the claimed kind reports. Matching stock Firefox on the
+      same host is a test of behaviour, never of these values: a drawn value
+      that differs from the host's is the protection working. Where the host
+      can be measured through a side channel (parallelism, rendering), the
+      fix is to make the browser behave as the draw says (pinning, the
+      claimed CPU's math, covered canvas), not to report the host. Pixels
+      that only the host's GPU can draw are the one exception, and are
+      covered instead (cross-os-canvas-is-the-rfp-placeholder).
+
+  - id: identity-cores-are-drawn
+    title: navigator.hardwareConcurrency is the drawn count, and the browser is pinned to it
+    check: manual   # camoucore test_settled_rules.py, test_fingerprint_fixes.py, test_cpu_pin_failure.py
+    evidence:
+      - "daijro/camoucat#779 made the host's snapped count the value whenever the browser was not pinned, and turned pinning off by default (2026-09-17)"
+      - "CamouBrowser/camoucore#110, #111: an M5 Ultra Mac Studio reported 32 on every identity; BrowserForge's macOS Firefox counts are 8 (44%), 10 (33%), 12, 14, 4, 18, 16, 11"
+    rationale: >-
+      The drawn count is kept on every host, snapped into the counts real
+      machines ship with and capped by the host's cores, so the browser never
+      claims more than it can run. The host's count is used only when nothing
+      was drawn. The browser is pinned to the drawn count by default where
+      the OS can pin (Linux, Windows), so a page timing parallel workers
+      measures what it is told; pin_cpu_cores=False is the opt-out. macOS
+      cannot pin, so a page there can measure the host's parallelism: that is
+      the residual, accepted because reporting the host's count is wrong on
+      every page, not only on the few that time workers.
+
+  - id: identity-dpr-is-drawn
+    title: window.devicePixelRatio is the drawn display's scale, and the page renders at it
+    check: manual   # camoucore test_launch_geometry.py
+    evidence:
+      - "CamouBrowser/camoucore#110: the drawn ratio was mapped only when it looked like a browser zoom, so a MacBook's 1512x982 showed the host's 1 headless and on a 1x monitor"
+      - "BrowserForge macOS Firefox: 1512x982, 1728x1117 and 1470x956 are recorded at 2 only; external monitors (2560x1440, 3440x1440) at 1"
+    rationale: >-
+      The scale belongs to the drawn screen: a Retina panel's CSS size at 1
+      is a display that does not exist. The launcher sets the drawn ratio and
+      layout.css.devPixelsPerPx to it, so devicePixelRatio and
+      matchMedia('(resolution)') agree, whatever this host's own scale. A
+      ratio no display offers is a zoom folded into the recording, and is
+      repaired to the display's scale with the geometry rescaled.
+
+  # -------------------------------------------------------------------------
   # Measurement
   # -------------------------------------------------------------------------
 

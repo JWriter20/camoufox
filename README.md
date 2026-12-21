@@ -571,7 +571,7 @@ claims the host's OS. Details are in
 | Headed browser on a private Xorg display that renders on a named GPU (Linux, deprecated) | `headless="virtual-gpu"` |
 | Remote Playwright server for other languages | `launch_server()`, `camoucat server` |
 | Install, pin and switch browser builds | `camoucat fetch`, `set`, `list`, `remove` |
-| Core count that a page can measure | `pin_cpu_cores=True` |
+| Core count that a page measures as the drawn one, by pinning the browser to it (Linux, Windows) | default; `pin_cpu_cores=False` to turn off |
 | Block images, WebRTC or WebGL | `block_images`, `block_webrtc`, `block_webgl` |
 | The host's GPU on the host's OS; random canvas readback, as in LibreWolf, on another OS | default; `canvas_noise=True` or `False` to choose |
 
