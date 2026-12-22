@@ -42,12 +42,13 @@ is not evidence that #762 is fixed, and this file should not be cited as such.
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from pathlib import Path
 
 import pytest
 
-from _chaos import BROWSER, WEB_CONTENT, wait_for_process
+from _chaos import BROWSER, wait_for_process
 from _churn import BODIES, ChurnServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "playwright" / "patches"))
@@ -105,6 +106,22 @@ async def _retained_rss(content, marionette) -> int:
                 f"forced collection: {[round(r / 2**20) for r in samples[-SETTLED_SAMPLES:]]} MB")
 
 
+def _content_process(psutil_mod, marionette, url: str):
+    """The process that runs the page at `url`.
+
+    Asked of the browser, not found by name: a site gets its own "Isolated Web
+    Content" process, and the "Web Content" one that held about:blank stays idle
+    until Firefox closes it.
+    """
+    pids = marionette.js(
+        "return [...Services.wm.getEnumerator(null)].flatMap(w => w.gBrowser?.browsers ?? [])"
+        ".map(b => b.browsingContext?.currentWindowGlobal)"
+        f".filter(g => g?.documentURI.spec === {json.dumps(url)}).map(g => g.osPid);"
+    )
+    assert len(pids) == 1, f"expected one page at {url}, found processes {pids}"
+    return psutil_mod.Process(pids[0])
+
+
 async def _churn(binary, server, mechanism: str, n: int, os: str, psutil_mod) -> float:
     """Run one churn page and return the content process's retained growth, in MB."""
     from camoucat.async_api import AsyncCamoucat
@@ -117,19 +134,24 @@ async def _churn(binary, server, mechanism: str, n: int, os: str, psutil_mod) ->
     ) as browser:
         context = await browser.new_context()
         page = await context.new_page()
-        await page.goto("about:blank")
-
-        content = wait_for_process(psutil_mod, WEB_CONTENT, timeout=60)[0]
-        baseline = content.memory_info().rss
-
-        await page.goto(server.url(mechanism, n), wait_until="load", timeout=120_000)
-        try:
-            await page.wait_for_selector("html[data-done]", state="attached", timeout=180_000)
-        except Exception:
-            pytest.fail(f"the {mechanism} churn did not finish {n} iterations within 180 s")
+        # The same page, doing nothing: its process is the one the churn runs in.
+        idle = server.url(mechanism, 0)
+        await page.goto(idle, wait_until="load", timeout=120_000)
 
         marionette = Marionette(port)
         try:
+            content = _content_process(psutil_mod, marionette, idle)
+            baseline = content.memory_info().rss
+
+            url = server.url(mechanism, n)
+            await page.goto(url, wait_until="load", timeout=120_000)
+            try:
+                await page.wait_for_selector("html[data-done]", state="attached", timeout=180_000)
+            except Exception:
+                pytest.fail(f"the {mechanism} churn did not finish {n} iterations within 180 s")
+            churned = _content_process(psutil_mod, marionette, url)
+            assert churned.pid == content.pid, "the churn ran in another process than the baseline's"
+
             retained = await _retained_rss(content, marionette)
         except psutil_mod.NoSuchProcess:
             pytest.fail(
